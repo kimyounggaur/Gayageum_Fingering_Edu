@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="가야금 운지법">
+  <rect width="512" height="512" rx="112" fill="#FBF6EB"/>
+  <rect x="66" y="66" width="380" height="380" rx="92" fill="#9E3B2C"/>
+  <path d="M130 160H382M130 222H382M130 284H382M130 346H382" stroke="#EFE3C9" stroke-width="15" stroke-linecap="round"/>
+  <path d="M192 145l25 29-25 29-25-29zM278 207l25 29-25 29-25-29zM224 269l25 29-25 29-25-29zM318 331l25 29-25 29-25-29z" fill="#B08954" stroke="#5E2F1D" stroke-width="7"/>
+</svg>
