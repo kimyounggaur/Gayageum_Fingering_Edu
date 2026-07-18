@@ -1,0 +1,11 @@
+.env*
+.git
+.vercel
+.vinext
+.wrangler
+dist
+examples
+node_modules
+tests
+*.tsbuildinfo
+.dev.*
