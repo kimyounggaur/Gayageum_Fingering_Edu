@@ -9,6 +9,11 @@ import {
   type Finger,
   type StringDatum,
 } from "../data";
+import {
+  createGayageumSynth,
+  type GayageumSynth,
+  type GayageumVoice,
+} from "./synth";
 
 export type PlaySource = "user" | "poly" | "auto";
 export type RuntimePhase = "IDLE" | "MOVE" | "PREP" | "STRIKE" | "FOLLOW" | "RECOVER";
@@ -38,7 +43,7 @@ export type RuntimeCallbacks = Readonly<{
 }>;
 
 export type GayageumRuntime = Readonly<{
-  play: (n: number, source?: PlaySource) => void;
+  play: (n: number, source?: PlaySource, intensity?: number) => void;
   focusCamera: (n: number, minimap?: boolean) => void;
   startScale: (config: ScaleConfig) => void;
   stopScale: () => void;
@@ -85,22 +90,11 @@ type WaveState = {
   retargeted: boolean;
 };
 
-type Voice = {
-  createdAt: number;
-  startsAt: number;
-  endsAt: number;
-  out: GainNode;
-  sources: AudioScheduledSourceNode[];
-  oscillators: OscillatorNode[];
-  contacted: boolean;
-  stopped: boolean;
-};
-
 type PendingContact = {
   id: number;
   datum: StringDatum;
   contactAt: number;
-  voice: Voice | null;
+  voice: GayageumVoice | null;
   scaleProgress?: { current: number; total: number; bpm: number };
 };
 
@@ -249,6 +243,7 @@ export function createGayageumRuntime(
   const reducedFlashes = new Map<number, number>();
   let wave: WaveState | null = null;
   let meterStartedAt: number | null = null;
+  let meterDuration = 1.7;
   let phase: RuntimePhase = "IDLE";
   let rightRoot: Point = { x: 0, y: 0 };
   let rightGoal: Point = { x: 0, y: 0 };
@@ -268,11 +263,7 @@ export function createGayageumRuntime(
   const pendingContacts = new Map<number, PendingContact>();
   let scaleRunning = false;
 
-  let audioContext: AudioContext | null = null;
-  let masterGain: GainNode | null = null;
-  let audioNeedsResume = false;
-  let audioUnlockToastShown = false;
-  const voices: Voice[] = [];
+  let synth: GayageumSynth | null = null;
 
   const motionQuery = hostWindow.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
   let reducedMotion = motionQuery?.matches ?? false;
@@ -611,7 +602,7 @@ export function createGayageumRuntime(
     else wave.opacity = clamp(1 - (elapsed - 900) / 150, 0, 1);
 
     refs.yoseongWave.setAttribute("opacity", format(wave.opacity));
-    const offset = reducedMotion ? 0 : -26 * ((elapsed % 200) / 200);
+    const offset = reducedMotion ? 0 : -26 * ((elapsed % 345) / 345);
     refs.yoseongWave.setAttribute("transform", `translate(${format(offset)} 0)`);
     if (elapsed >= 1050) {
       refs.yoseongWave.setAttribute("opacity", "0");
@@ -623,12 +614,12 @@ export function createGayageumRuntime(
   function updateMeter(frameAt: number): void {
     if (meterStartedAt === null) return;
     const elapsed = Math.max(0, (frameAt - meterStartedAt) / 1000);
-    if (elapsed >= 1.7) {
+    if (elapsed >= meterDuration) {
       meterStartedAt = null;
       callbacks.onDecay?.(0);
       return;
     }
-    const releaseProgress = clamp(elapsed / 1.688, 0, 1);
+    const releaseProgress = clamp(elapsed / Math.max(0.1, meterDuration - 0.012), 0, 1);
     callbacks.onDecay?.(Math.pow(0.0002, releaseProgress));
   }
 
@@ -740,177 +731,37 @@ export function createGayageumRuntime(
     queueEvent(startAt + 4000, () => cameraTo([...FULL_VIEW], null, startAt + 4000, reducedMotion), "cam");
   }
 
-  function pruneVoices(): void {
-    if (!audioContext) return;
-    for (let index = voices.length - 1; index >= 0; index -= 1) {
-      if (voices[index].stopped || voices[index].endsAt <= audioContext.currentTime - 0.05) voices.splice(index, 1);
+  function ensureSynth(): GayageumSynth {
+    if (!synth) {
+      synth = createGayageumSynth({
+        hostWindow,
+        now,
+        getSettings,
+        onUnlockRequired: () => callbacks.onToast?.("소리를 켜려면 화면을 한 번 더 터치하세요."),
+      });
     }
+    return synth;
   }
 
-  function stopVoice(voice: Voice, steal = false): void {
-    if (voice.stopped || !audioContext) return;
-    voice.stopped = true;
-    const at = audioContext.currentTime;
-    try {
-      voice.out.gain.cancelScheduledValues(at);
-      voice.out.gain.setValueAtTime(Math.max(0.0001, voice.out.gain.value), at);
-      voice.out.gain.exponentialRampToValueAtTime(0.0001, at + (steal ? 0.015 : 0.005));
-    } catch {
-      voice.out.gain.value = 0.0001;
-    }
-    voice.sources.forEach((source) => {
-      try {
-        source.stop(at + (steal ? 0.02 : 0.006));
-      } catch {
-        // 이미 종료된 AudioScheduledSourceNode는 무시한다.
-      }
-    });
+  function activateAudio(): void {
+    ensureSynth().activate();
+  }
+
+  function stopVoice(voice: GayageumVoice, steal = false): void {
+    synth?.stopVoice(voice, steal);
   }
 
   function applyMaster(): void {
-    if (!audioContext || !masterGain) return;
-    const settings = getSettings();
-    const target = settings.muted ? 0.0001 : Math.max(0.0001, clamp(Number(settings.volume) || 0, 0, 1));
-    const at = audioContext.currentTime;
-    masterGain.gain.cancelScheduledValues(at);
-    masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), at);
-    masterGain.gain.exponentialRampToValueAtTime(target, at + 0.015);
+    synth?.setMaster();
   }
 
-  function ensureAudio(): AudioContext | null {
-    const AudioContextConstructor = hostWindow.AudioContext ??
-      (hostWindow as typeof hostWindow & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextConstructor) return null;
-
-    if (!audioContext || audioContext.state === "closed") {
-      audioContext = new AudioContextConstructor();
-      masterGain = audioContext.createGain();
-      const settings = getSettings();
-      masterGain.gain.value = settings.muted ? 0.0001 : Math.max(0.0001, clamp(Number(settings.volume) || 0, 0, 1));
-      masterGain.connect(audioContext.destination);
-      audioNeedsResume = true;
-    }
-
-    if (audioContext.state !== "running" || audioNeedsResume) {
-      audioNeedsResume = false;
-      void audioContext.resume().then(() => {
-        applyMaster();
-        if (audioContext?.state !== "running" && !audioUnlockToastShown) {
-          audioUnlockToastShown = true;
-          callbacks.onToast?.("소리를 켜려면 화면을 한 번 더 터치하세요.");
-        }
-      }).catch(() => {
-        audioNeedsResume = true;
-        if (!audioUnlockToastShown) {
-          audioUnlockToastShown = true;
-          callbacks.onToast?.("소리를 켜려면 화면을 한 번 더 터치하세요.");
-        }
-      });
-    }
-    return audioContext;
-  }
-
-  function schedulePluck(datum: StringDatum, contactAt: number, yoseongOn: boolean): Voice | null {
-    const context = ensureAudio();
-    if (!context || !masterGain) return null;
-    applyMaster();
-    pruneVoices();
-
-    while (voices.length >= 8) {
-      let oldest = voices[0];
-      for (const voice of voices) {
-        if (voice.createdAt < oldest.createdAt) oldest = voice;
-      }
-      stopVoice(oldest, true);
-      const index = voices.indexOf(oldest);
-      if (index >= 0) voices.splice(index, 1);
-    }
-
-    const performanceNow = now();
-    const startsAt = Math.max(
-      context.currentTime + (contactAt - performanceNow) / 1000,
-      context.currentTime + 0.005,
-    );
-    const out = context.createGain();
-    out.gain.setValueAtTime(0.0001, startsAt);
-    out.gain.exponentialRampToValueAtTime(0.5, startsAt + 0.012);
-    out.gain.exponentialRampToValueAtTime(0.0001, startsAt + 1.7);
-
-    const lowpass = context.createBiquadFilter();
-    lowpass.type = "lowpass";
-    lowpass.frequency.setValueAtTime(Math.min(datum.freq * 7, 6500), startsAt);
-    lowpass.frequency.exponentialRampToValueAtTime(Math.max(datum.freq * 1.6, 180), startsAt + 1.5);
-
-    const oscillators: OscillatorNode[] = [];
-    const sources: AudioScheduledSourceNode[] = [];
-    const partials: ReadonlyArray<readonly [number, OscillatorType, number]> = [
-      [datum.freq, "triangle", 1],
-      [datum.freq * 2, "sine", 0.28],
-      [datum.freq * 3.01, "sine", 0.1],
-    ];
-    partials.forEach(([frequency, type, gainValue]) => {
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      oscillator.type = type;
-      oscillator.frequency.value = frequency;
-      gain.gain.value = gainValue;
-      oscillator.connect(gain);
-      gain.connect(lowpass);
-      oscillator.start(startsAt);
-      oscillator.stop(startsAt + 1.75);
-      oscillators.push(oscillator);
-      sources.push(oscillator);
-    });
-    lowpass.connect(out);
-    out.connect(masterGain);
-
-    if (yoseongOn) {
-      const vibrationStart = startsAt + 0.15;
-      const vibrationEnd = vibrationStart + 0.9;
-      const lfo = context.createOscillator();
-      const lfoDepth = context.createGain();
-      const offset = context.createConstantSource();
-      const real = new Float32Array([0, -1]);
-      const imaginary = new Float32Array([0, 0]);
-      lfo.setPeriodicWave(context.createPeriodicWave(real, imaginary, { disableNormalization: true }));
-      lfo.frequency.value = 5;
-      lfoDepth.gain.value = 15;
-      offset.offset.value = 15;
-      lfo.connect(lfoDepth);
-      oscillators.forEach((oscillator) => {
-        lfoDepth.connect(oscillator.detune);
-        offset.connect(oscillator.detune);
-      });
-      lfo.start(vibrationStart);
-      offset.start(vibrationStart);
-      lfo.stop(vibrationEnd);
-      offset.stop(vibrationEnd);
-      sources.push(lfo, offset);
-    }
-
-    const voice: Voice = {
-      createdAt: performanceNow,
-      startsAt,
-      endsAt: startsAt + 1.75,
-      out,
-      sources,
-      oscillators,
-      contacted: false,
-      stopped: false,
-    };
-    voices.push(voice);
-    oscillators[oscillators.length - 1]?.addEventListener("ended", () => {
-      voice.stopped = true;
-      const index = voices.indexOf(voice);
-      if (index >= 0) voices.splice(index, 1);
-      try {
-        out.disconnect();
-        lowpass.disconnect();
-      } catch {
-        // 이미 해제된 노드는 무시한다.
-      }
-    }, { once: true });
-    return voice;
+  function schedulePluck(
+    datum: StringDatum,
+    contactAt: number,
+    yoseongOn: boolean,
+    intensity: number,
+  ): GayageumVoice | null {
+    return ensureSynth().schedulePluck(datum, contactAt, yoseongOn, intensity);
   }
 
   function cancelRightMotion(): void {
@@ -932,7 +783,6 @@ export function createGayageumRuntime(
       if (contact.voice && !contact.voice.contacted) stopVoice(contact.voice);
     });
     pendingContacts.clear();
-    pruneVoices();
   }
 
   function cancelRightRetarget(): void {
@@ -1003,13 +853,14 @@ export function createGayageumRuntime(
   function performContact(
     datum: StringDatum,
     contactAt: number,
-    voice: Voice | null,
+    voice: GayageumVoice | null,
     scaleProgress?: { current: number; total: number; bpm: number },
   ): void {
     if (voice) voice.contacted = true;
     const direction = RIGHT_FINGERS[datum.finger].direction;
     startVibration(datum, direction, contactAt);
     meterStartedAt = contactAt;
+    meterDuration = voice?.decaySeconds ?? 1.7;
     callbacks.onDecay?.(1);
     callbacks.onContact?.(datum);
     if (scaleProgress) callbacks.onScaleProgress?.(scaleProgress.current, scaleProgress.total, scaleProgress.bpm);
@@ -1026,7 +877,7 @@ export function createGayageumRuntime(
   function schedulePendingContact(
     datum: StringDatum,
     contactAt: number,
-    voice: Voice | null,
+    voice: GayageumVoice | null,
     scaleProgress?: { current: number; total: number; bpm: number },
   ): void {
     const id = contactOrder++;
@@ -1034,7 +885,12 @@ export function createGayageumRuntime(
     queueEvent(contactAt, () => deliverPendingContact(id), "contact");
   }
 
-  function beginUser(datum: StringDatum, pressAt: number, preservePendingContacts: boolean): void {
+  function beginUser(
+    datum: StringDatum,
+    pressAt: number,
+    preservePendingContacts: boolean,
+    intensity: number,
+  ): void {
     if (preservePendingContacts) cancelRightMotion();
     else cancelRightRetarget();
     cancelLeftRetarget(pressAt);
@@ -1045,7 +901,7 @@ export function createGayageumRuntime(
     rightGoal = target;
     leftGoal = targetLeft;
     const leftDuration = moveDurationLeft(leftRoot, targetLeft);
-    const voice = schedulePluck(datum, contactAt, settings.yoseongOn);
+    const voice = schedulePluck(datum, contactAt, settings.yoseongOn, intensity);
     setPhase("MOVE");
 
     if (reducedMotion) {
@@ -1117,7 +973,7 @@ export function createGayageumRuntime(
     );
     rightGoal = target;
     leftGoal = targetLeft;
-    const voice = schedulePluck(datum, contactAt, settings.yoseongOn);
+    const voice = schedulePluck(datum, contactAt, settings.yoseongOn, 0.66);
     setPhase("MOVE");
 
     if (reducedMotion) {
@@ -1169,14 +1025,15 @@ export function createGayageumRuntime(
     if (wasRunning && notify) callbacks.onScaleStop?.();
   }
 
-  function play(n: number, source: PlaySource = "user"): void {
+  function play(n: number, source: PlaySource = "user", rawIntensity = 0.72): void {
     const datum = stringByNumber(n);
     hidden = false;
     const startedAt = now();
     const interactive = source === "user" || source === "poly";
+    if (interactive) activateAudio();
     if (interactive && scaleRunning) stopScaleInternal(true);
     if (interactive) {
-      beginUser(datum, startedAt, source === "poly");
+      beginUser(datum, startedAt, source === "poly", clamp(rawIntensity, 0.2, 1));
       return;
     }
 
@@ -1191,6 +1048,8 @@ export function createGayageumRuntime(
   }
 
   function startScale(config: ScaleConfig): void {
+    // 자동 음계도 클릭 제스처 안에서 컨텍스트를 열어 iOS 자동재생 잠금을 피한다.
+    activateAudio();
     stopScaleInternal(false);
     hidden = false;
     const bpm = clamp(Math.round(Number(config.bpm) / 5) * 5 || 60, 40, 120);
@@ -1253,7 +1112,7 @@ export function createGayageumRuntime(
       rafId = null;
     }
     cancelPendingContacts(false);
-    voices.slice().forEach((voice) => stopVoice(voice));
+    synth?.suspend();
     vibrations.forEach((_, n) => restoreString(n));
     reducedFlashes.forEach((_, n) => restoreString(n));
     vibrations.clear();
@@ -1272,10 +1131,6 @@ export function createGayageumRuntime(
     leftPressPose.forEach((_, index) => setLeftPressFinger(index, { dy: 0, angle: 0 }));
     setPhase("IDLE");
     if (wasScale) callbacks.onScaleStop?.();
-    if (audioContext?.state === "running") {
-      audioNeedsResume = true;
-      void audioContext.suspend().catch(() => undefined);
-    }
   }
 
   function onMotionPreference(event: MediaQueryListEvent): void {
@@ -1303,11 +1158,8 @@ export function createGayageumRuntime(
     disposed = true;
     motionQuery?.removeEventListener?.("change", onMotionPreference);
     hostWindow.removeEventListener("resize", onResize);
-    voices.slice().forEach((voice) => stopVoice(voice));
-    voices.length = 0;
-    if (audioContext && audioContext.state !== "closed") void audioContext.close().catch(() => undefined);
-    audioContext = null;
-    masterGain = null;
+    synth?.dispose();
+    synth = null;
   }
 
   return {

@@ -320,10 +320,10 @@ export function GayageumApp() {
     setScaleRun(null);
   }, []);
 
-  const play = useCallback((n: number, source: "user" | "poly" = "user") => {
+  const play = useCallback((n: number, source: "user" | "poly" = "user", intensity = 0.72) => {
     if (scaleRun) stopScale();
     if (settingsRef.current.haptic && navigator.vibrate) navigator.vibrate(10);
-    runtimeRef.current?.play(n, source);
+    runtimeRef.current?.play(n, source, intensity);
   }, [scaleRun, stopScale]);
 
   useEffect(() => {
@@ -358,9 +358,10 @@ export function GayageumApp() {
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     const source = activePointers.current.size > 0 ? "poly" : "user";
+    const intensity = event.pressure > 0 ? Math.min(1, 0.55 + event.pressure * 0.4) : 0.72;
     activePointers.current.add(event.pointerId);
     setPressed((current) => new Set(current).add(datum.n));
-    play(datum.n, source);
+    play(datum.n, source, intensity);
     const timer = setTimeout(() => {
       if (settingsRef.current.haptic && navigator.vibrate) navigator.vibrate(10);
       setDetail(datum);
@@ -404,7 +405,7 @@ export function GayageumApp() {
         </div>
         <span className={`badge-dot${badge ? " earned" : ""}`} title={badge ? "열두 줄 탐험 완료" : "열두 줄 탐험 중"} aria-label={badge ? "열두 줄 탐험 배지 획득" : "열두 줄 탐험 진행 중"}>十二</span>
         <div className="header-actions">
-          <button className="icon-button" aria-label={muted ? "소리 켜기" : "소리 끄기"} aria-pressed={!muted} onClick={() => setMuted((value) => !value)}>
+          <button className="icon-button" aria-label="음소거" aria-pressed={muted} onClick={() => setMuted((value) => !value)}>
             <span aria-hidden="true">{muted ? "♩" : "♪"}</span>
           </button>
           <button className="icon-button" aria-label="도움말 열기" onClick={openHelp}>?</button>
@@ -551,11 +552,11 @@ export function GayageumApp() {
           <label className="field-label">방향</label>
           <Segmented value={scaleConfig.direction} label="음계 진행 방향" values={[{ value: "up", label: "오름" }, { value: "down", label: "내림" }, { value: "round", label: "왕복" }]} onChange={(direction) => setScaleConfig((current) => ({ ...current, direction }))} />
           <label className="field-label">범위</label>
-          <div className="range-chips">
+          <div className="range-chips" role="group" aria-label="음계 범위">
             {([
               ["all", "전체 1–12"], ["low", "저 1–4"], ["mid", "중 5–8"], ["high", "고 9–12"], ["center", "가온5음 4–8"],
             ] as const).map(([value, label]) => (
-              <button key={value} className={scaleConfig.range === value ? "selected" : ""} onClick={() => setScaleConfig((current) => ({ ...current, range: value }))}>{label}</button>
+              <button key={value} className={scaleConfig.range === value ? "selected" : ""} aria-pressed={scaleConfig.range === value} onClick={() => setScaleConfig((current) => ({ ...current, range: value }))}>{label}</button>
             ))}
           </div>
           <div className="bpm-row"><label htmlFor="bpm">빠르기</label><output>{scaleConfig.bpm} BPM</output></div>
@@ -589,9 +590,9 @@ export function GayageumApp() {
               <Segmented value={settings.labelMode} label="계이름 표기 방식" values={[{ value: "kid", label: "낮은·높은" }, { value: "gugak", label: "배·청" }, { value: "pitch", label: "G2·C3" }]} onChange={(value) => updateSetting("labelMode", value)} />
               {settings.labelMode === "gugak" && <p className="form-help">배·청은 국악의 옥타브 관행을 계이름에 차용한 표기입니다.</p>}
               <div className="setting-row"><div><b>구음 표시</b><span>버튼에 청·흥·둥 같은 구음을 표시합니다.</span></div><button className={`switch${settings.gueumOn ? " on" : ""}`} aria-label="구음 표시" aria-pressed={settings.gueumOn} onClick={() => updateSetting("gueumOn", !settings.gueumOn)}><i /></button></div>
-              <div className="setting-row"><div><b>요성(농현)</b><span>왼손 누름과 5Hz 비브라토를 더합니다.</span></div><button className={`switch${settings.yoseongOn ? " on" : ""}`} aria-label="요성 켜기" aria-pressed={settings.yoseongOn} onClick={() => updateSetting("yoseongOn", !settings.yoseongOn)}><i /></button></div>
+              <div className="setting-row"><div><b>요성(농현)</b><span>왼손 누름과 2.9Hz 상향 농현을 더합니다.</span></div><button className={`switch${settings.yoseongOn ? " on" : ""}`} aria-label="요성 켜기" aria-pressed={settings.yoseongOn} onClick={() => updateSetting("yoseongOn", !settings.yoseongOn)}><i /></button></div>
               <div className="setting-row"><div><b>햅틱</b><span>지원 기기에서 누를 때 짧게 진동합니다.</span></div><button className={`switch${settings.haptic ? " on" : ""}`} aria-label="햅틱 켜기" aria-pressed={settings.haptic} onClick={() => updateSetting("haptic", !settings.haptic)}><i /></button></div>
-              <div className="volume-field"><div><label htmlFor="volume"><b>음량</b></label><output>{Math.round(settings.volume * 100)}%</output></div><input id="volume" className="range-input" type="range" min="0" max="1" step="0.05" value={settings.volume} onChange={(event) => updateSetting("volume", Number(event.target.value))} /></div>
+              <div className="volume-field"><div><label htmlFor="volume"><b>음량</b></label><output>{Math.round(settings.volume * 100)}%</output></div><input id="volume" className="range-input" type="range" min="0" max="1" step="0.01" value={settings.volume} onChange={(event) => updateSetting("volume", Number(event.target.value))} /></div>
             </div>
           )}
           {helpTab === "sources" && (
@@ -601,6 +602,7 @@ export function GayageumApp() {
                 <li>국립국악원 『국악사전』 <a href="https://www.gugak.go.kr/ency/topic/view/364" target="_blank" rel="noreferrer">「가야금」</a>·<a href="https://www.gugak.go.kr/ency/topic/view/1753" target="_blank" rel="noreferrer">「탄법(彈法)」</a></li>
                 <li>한국민족문화대백과사전 「가야금」·「가야금산조」 (2026. 7. 확인)</li>
                 <li>원본 차트: 심상건류 제외 전 유파 공통 조율 기준, 개량 가야금(18·21·25현) 제외</li>
+                <li>합성음: <a href="https://documentacion.sea-acustica.es/storage/publicaciones/Sevilla02_mus03006.pdf" target="_blank" rel="noreferrer">가야금 음향 특성 측정</a>과 <a href="https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId=ART001020675" target="_blank" rel="noreferrer">안족·몸통 임펄스 응답 연구</a>를 바탕으로 한 물리 모델</li>
               </ul>
               <p className="reference-note">주파수는 12평균율(A4=440Hz) 참고치이며, 실제 조율은 악곡·유파·습관에 따라 달라집니다. 기보음은 실음의 완전5도 위 관례입니다.</p>
               <p className="notice-card">{FINGER_DISCLAIMER}</p>
