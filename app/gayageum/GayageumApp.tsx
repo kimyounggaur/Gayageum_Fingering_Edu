@@ -18,7 +18,8 @@ import {
   STRING_DATA,
   type StringDatum,
 } from "../data";
-import { InstrumentStage } from "./InstrumentStage";
+import { InstrumentLabels, InstrumentStage } from "./InstrumentStage";
+import type { Hands3D } from "./hands3d";
 import { createGayageumRuntime, type ScaleConfig } from "./runtime";
 
 type Settings = {
@@ -241,12 +242,50 @@ export function GayageumApp() {
     );
     runtimeRef.current = runtime;
 
+    // 3D 손은 선택 기능이다. WebGL·GLB를 못 쓰면 SVG 손이 그대로 남는다(?hands=2d로 강제 가능).
+    let cancelled = false;
+    let hands: Hands3D | null = null;
+    const handsCanvas = document.getElementById("hands3d") as HTMLCanvasElement | null;
+    const stageHost = handsCanvas?.parentElement ?? null;
+    const params = new URLSearchParams(window.location.search);
+    if (handsCanvas && stageHost && params.get("hands") !== "2d") {
+      import("./hands3d")
+        .then(({ createHands3D }) =>
+          createHands3D({
+            canvas: handsCanvas,
+            onContextChange(available) {
+              stageHost.dataset.hands = available ? "3d" : "2d";
+            },
+          }),
+        )
+        .then((created) => {
+          if (cancelled) {
+            created.dispose();
+            return;
+          }
+          hands = created;
+          runtime.attachHands(created);
+          stageHost.dataset.hands = "3d";
+          if (params.get("debug") === "hands") {
+            (window as unknown as { __gayageumHands?: unknown }).__gayageumHands = { hands: created, runtime };
+          }
+        })
+        .catch(() => {
+          stageHost.dataset.hands = "2d";
+        });
+    }
+
     const onVisibility = () => {
       if (document.hidden) runtime.visibilityHidden();
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      cancelled = true;
       document.removeEventListener("visibilitychange", onVisibility);
+      runtime.attachHands(null);
+      hands?.dispose();
+      hands = null;
+      if (stageHost) stageHost.dataset.hands = "2d";
       runtime.dispose();
       runtimeRef.current = null;
     };
@@ -426,6 +465,8 @@ export function GayageumApp() {
           </button>
           <div className="stage-canvas">
             <InstrumentStage />
+            <canvas id="hands3d" className="hands3d" aria-hidden="true" />
+            <InstrumentLabels />
             <div className="stage-hint" aria-hidden="true">
               <span>왼손 · 시김새</span><span>오른손 · 뜯기</span>
             </div>

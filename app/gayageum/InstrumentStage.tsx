@@ -795,7 +795,31 @@ const InstrumentStage = forwardRef<SVGSVGElement, InstrumentStageProps>(
             </g>
           </g>
         </g>
+      </svg>
+    );
+  },
+);
 
+InstrumentStage.displayName = "InstrumentStage";
+
+/**
+ * 손 위에 올라가야 하는 이름표 레이어. 3D 손 캔버스 위에 같은 viewBox로 겹치며
+ * (runtime.ts의 writeCamera가 두 SVG의 viewBox를 함께 쓴다) 포인터 입력은 받지 않는다.
+ * 손가락 이름표는 3D 손이 켜지면 손 이동을 따라 움직이고, 꺼지면 제자리에 머문다.
+ */
+const InstrumentLabels = forwardRef<SVGSVGElement, InstrumentStageProps>(
+  function InstrumentLabels(props, ref) {
+    return (
+      <svg
+        {...props}
+        ref={ref}
+        id="stage-front"
+        viewBox="36 96 978 349"
+        preserveAspectRatio="xMidYMid meet"
+        aria-hidden="true"
+        focusable="false"
+        fontFamily="'Noto Sans KR','Noto Sans CJK KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif"
+      >
         <g id="labels" pointerEvents="none">
           <g id="part-labels">
             <text
@@ -871,131 +895,159 @@ const InstrumentStage = forwardRef<SVGSVGElement, InstrumentStageProps>(
           </g>
 
           <g id="left-finger-labels">
-            <text
-              x="414"
-              y="251"
-              fontSize="9"
-              fill="#2A241C"
-              textAnchor="end"
-              fontWeight="600"
-              stroke="#FBF6EB"
-              strokeWidth="3.4"
-              paintOrder="stroke"
-              strokeLinejoin="round"
-            >
-              식지·장지·무명지
-            </text>
-            <line
-              x1="416"
-              y1="252"
-              x2="427"
-              y2="256"
-              stroke="#2A241C"
-              strokeWidth="0.8"
-              opacity="0.75"
-            />
-            <text
-              x="502"
-              y="300"
-              fontSize="9"
-              fill="#2A241C"
-              textAnchor="start"
-              fontWeight="600"
-              stroke="#FBF6EB"
-              strokeWidth="3.4"
-              paintOrder="stroke"
-              strokeLinejoin="round"
-            >
-              모지
-            </text>
-            <line
-              x1="500"
-              y1="299"
-              x2="494"
-              y2="299"
-              stroke="#2A241C"
-              strokeWidth="0.8"
-              opacity="0.75"
-            />
+            <g id="lbl-left-press">
+              <text
+                className="lbl-2d"
+                x="414"
+                y="251"
+                fontSize="9"
+                fill="#2A241C"
+                fontWeight="600"
+                stroke="#FBF6EB"
+                strokeWidth="3.4"
+                paintOrder="stroke"
+                strokeLinejoin="round"
+                textAnchor="end"
+              >
+                식지·장지·무명지
+              </text>
+              <text
+                className="lbl-3d"
+                x="414"
+                y="251"
+                fontSize="9"
+                fill="#2A241C"
+                fontWeight="600"
+                stroke="#FBF6EB"
+                strokeWidth="3.4"
+                paintOrder="stroke"
+                strokeLinejoin="round"
+                textAnchor="end"
+              >
+                무명지·장지·식지
+              </text>
+              <line
+                x1="416"
+                y1="252"
+                x2="427"
+                y2="256"
+                stroke="#2A241C"
+                strokeWidth="0.8"
+                opacity="0.75"
+              />
+            </g>
+            <g id="lbl-left-moji">
+              <text
+                x="502"
+                y="300"
+                fontSize="9"
+                fill="#2A241C"
+                fontWeight="600"
+                stroke="#FBF6EB"
+                strokeWidth="3.4"
+                paintOrder="stroke"
+                strokeLinejoin="round"
+                textAnchor="start"
+              >
+                모지
+              </text>
+              <line
+                x1="500"
+                y1="299"
+                x2="494"
+                y2="299"
+                stroke="#2A241C"
+                strokeWidth="0.8"
+                opacity="0.75"
+              />
+            </g>
           </g>
 
           <g id="right-finger-labels">
-            <path
-              d="M 874 246 Q 864 252 862 262"
-              fill="none"
-              stroke="#9E3B2C"
-              strokeWidth="1.6"
-            />
-            <path d="M 862 262 l -2.6 -4.8 l 5.6 -0.4 Z" fill="#9E3B2C" />
-            <text
-              x="856"
-              y="232"
-              fontSize="9"
-              fill="#2A241C"
-              textAnchor="end"
-              fontWeight="600"
-              stroke="#FBF6EB"
-              strokeWidth="3.4"
-              paintOrder="stroke"
-              strokeLinejoin="round"
-            >
-              식지
-            </text>
-            <line
-              x1="858"
-              y1="234"
-              x2="866"
-              y2="240"
-              stroke="#2A241C"
-              strokeWidth="0.8"
-              opacity="0.75"
-            />
-            <text
-              x="900"
-              y="228"
-              fontSize="9"
-              fill="#2A241C"
-              textAnchor="start"
-              fontWeight="600"
-              stroke="#FBF6EB"
-              strokeWidth="3.4"
-              paintOrder="stroke"
-              strokeLinejoin="round"
-            >
-              장지
-            </text>
-            <line
-              x1="898"
-              y1="230"
-              x2="889"
-              y2="235"
-              stroke="#2A241C"
-              strokeWidth="0.8"
-              opacity="0.75"
-            />
-            <text
-              x="838"
-              y="272"
-              fontSize="9"
-              fill="#2A241C"
-              textAnchor="end"
-              fontWeight="600"
-              stroke="#FBF6EB"
-              strokeWidth="3.4"
-              paintOrder="stroke"
-              strokeLinejoin="round"
-            >
-              모지
-            </text>
-            <line
-              x1="840"
-              y1="275"
-              x2="845"
-              y2="280"
-              stroke="#2A241C"
-              strokeWidth="0.8"
-              opacity="0.75"
-            />
+            <g id="lbl-right-sikji">
+              <g className="lbl-2d">
+                <path
+                  d="M 874 246 Q 864 252 862 262"
+                  fill="none"
+                  stroke="#9E3B2C"
+                  strokeWidth="1.6"
+                />
+                <path d="M 862 262 l -2.6 -4.8 l 5.6 -0.4 Z" fill="#9E3B2C" />
+              </g>
+              <text
+                x="856"
+                y="232"
+                fontSize="9"
+                fill="#2A241C"
+                fontWeight="600"
+                stroke="#FBF6EB"
+                strokeWidth="3.4"
+                paintOrder="stroke"
+                strokeLinejoin="round"
+                textAnchor="end"
+              >
+                식지
+              </text>
+              <line
+                x1="858"
+                y1="234"
+                x2="866"
+                y2="240"
+                stroke="#2A241C"
+                strokeWidth="0.8"
+                opacity="0.75"
+              />
+            </g>
+            <g id="lbl-right-jangji">
+              <text
+                x="900"
+                y="228"
+                fontSize="9"
+                fill="#2A241C"
+                fontWeight="600"
+                stroke="#FBF6EB"
+                strokeWidth="3.4"
+                paintOrder="stroke"
+                strokeLinejoin="round"
+                textAnchor="start"
+              >
+                장지
+              </text>
+              <line
+                x1="898"
+                y1="230"
+                x2="889"
+                y2="235"
+                stroke="#2A241C"
+                strokeWidth="0.8"
+                opacity="0.75"
+              />
+            </g>
+            <g id="lbl-right-moji">
+              <text
+                x="838"
+                y="272"
+                fontSize="9"
+                fill="#2A241C"
+                fontWeight="600"
+                stroke="#FBF6EB"
+                strokeWidth="3.4"
+                paintOrder="stroke"
+                strokeLinejoin="round"
+                textAnchor="end"
+              >
+                모지
+              </text>
+              <line
+                x1="840"
+                y1="275"
+                x2="845"
+                y2="280"
+                stroke="#2A241C"
+                strokeWidth="0.8"
+                opacity="0.75"
+              />
+            </g>
           </g>
         </g>
       </svg>
@@ -1003,7 +1055,7 @@ const InstrumentStage = forwardRef<SVGSVGElement, InstrumentStageProps>(
   },
 );
 
-InstrumentStage.displayName = "InstrumentStage";
+InstrumentLabels.displayName = "InstrumentLabels";
 
-export { InstrumentStage };
+export { InstrumentStage, InstrumentLabels };
 export default InstrumentStage;
