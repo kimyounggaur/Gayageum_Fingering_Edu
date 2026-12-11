@@ -236,12 +236,56 @@ input:focus-visible {
     var(--page);
 }
 
+.stage-canvas > svg,
+.stage-canvas > canvas {
+  grid-area: 1 / 1;
+}
+
 .stage-canvas > svg {
   display: block;
   width: 100%;
   height: 100%;
   overflow: visible;
   contain: paint;
+}
+
+/* 3D 손 레이어: 뒤쪽 SVG(몸통·줄) 위, 이름표 SVG 아래. 포인터 입력은 받지 않는다. */
+.hands3d {
+  display: none;
+  width: 100%;
+  height: 100%;
+  /* 형제 SVG들이 contain: paint로 쌓임 맥락을 만들기 때문에, 캔버스도 같은 방식으로
+     맥락을 만들어야 문서 순서(뒤 SVG < 캔버스 < 이름표 SVG)대로 겹친다. */
+  contain: paint;
+  pointer-events: none;
+}
+
+.stage-canvas[data-hands="3d"] .hands3d {
+  display: block;
+}
+
+/* 이름표 레이어는 보이기만 한다. 아래 무대·캔버스로 입력이 그대로 지나가게 한다. */
+.stage-canvas > #stage-front {
+  pointer-events: none;
+}
+
+.stage-canvas[data-hands="3d"] #hand-left,
+.stage-canvas[data-hands="3d"] #hand-right,
+.stage-canvas[data-hands="3d"] #press-marks {
+  display: none;
+}
+
+/* 3D 손의 왼손은 해부학 순서(무명지·장지·식지)라서 이름표 글자를 그에 맞춘다. */
+.lbl-3d {
+  display: none;
+}
+
+.stage-canvas[data-hands="3d"] .lbl-2d {
+  display: none;
+}
+
+.stage-canvas[data-hands="3d"] .lbl-3d {
+  display: inline;
 }
 
 .string-group .string {

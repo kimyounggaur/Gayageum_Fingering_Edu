@@ -9,6 +9,8 @@ import {
   type Finger,
   type StringDatum,
 } from "../data";
+import { LEFT_PRESS_FINGERS, RIGHT_FINGERS } from "./handGeometry";
+import type { Hands3D, LabelKey } from "./hands3d";
 import {
   createGayageumSynth,
   type GayageumSynth,
@@ -49,6 +51,8 @@ export type GayageumRuntime = Readonly<{
   stopScale: () => void;
   setMaster: () => void;
   visibilityHidden: () => void;
+  /** 3D 손 레이어를 연결(null이면 SVG 손만 쓴다). 소유권은 호출한 쪽에 있다. */
+  attachHands: (hands: Hands3D | null) => void;
   dispose: () => void;
 }>;
 
@@ -100,6 +104,8 @@ type PendingContact = {
 
 type StageRefs = {
   stage: SVGSVGElement | null;
+  stageFront: SVGSVGElement | null;
+  labels: Record<LabelKey, SVGGElement | null>;
   handRight: SVGGElement | null;
   handLeft: SVGGElement | null;
   rightFingers: Record<Finger, SVGGElement | null>;
@@ -113,17 +119,14 @@ type StageRefs = {
 };
 
 const FULL_VIEW: CameraBox = [36, 96, 978, 349];
-const RIGHT_FINGERS: Record<Finger, { pivot: readonly [number, number]; tip: readonly [number, number]; direction: 1 | -1 }> = {
-  모지: { pivot: [858, 326], tip: [846, 281], direction: -1 },
-  식지: { pivot: [868, 294], tip: [869, 243], direction: 1 },
-  장지: { pivot: [886, 292], tip: [887, 236], direction: 1 },
-};
 const RIGHT_IDS: Record<Finger, string> = { 모지: "rf-moji", 식지: "rf-sikji", 장지: "rf-jangji" };
-const LEFT_PRESS_FINGERS = [
-  { id: "lf-sikji", pivot: [430, 306] as const, tipX: 431 },
-  { id: "lf-jangji", pivot: [446, 304] as const, tipX: 446 },
-  { id: "lf-mumyeong", pivot: [461, 306] as const, tipX: 460 },
-] as const;
+const LABEL_IDS: Record<LabelKey, string> = {
+  "right-sikji": "lbl-right-sikji",
+  "right-jangji": "lbl-right-jangji",
+  "right-moji": "lbl-right-moji",
+  "left-press": "lbl-left-press",
+  "left-moji": "lbl-left-moji",
+};
 const SCALE_RANGES: Record<ScaleRange, readonly number[]> = {
   all: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   low: [1, 2, 3, 4],
@@ -207,7 +210,7 @@ export function createGayageumRuntime(
 ): GayageumRuntime {
   if (typeof window === "undefined" || typeof document === "undefined") {
     const noop = () => undefined;
-    return { play: noop, focusCamera: noop, startScale: noop, stopScale: noop, setMaster: noop, visibilityHidden: noop, dispose: noop };
+    return { play: noop, focusCamera: noop, startScale: noop, stopScale: noop, setMaster: noop, visibilityHidden: noop, attachHands: noop, dispose: noop };
   }
 
   const hostWindow = window;
@@ -217,6 +220,8 @@ export function createGayageumRuntime(
 
   const refs: StageRefs = {
     stage: null,
+    stageFront: null,
+    labels: { "right-sikji": null, "right-jangji": null, "right-moji": null, "left-press": null, "left-moji": null },
     handRight: null,
     handLeft: null,
     rightFingers: { 모지: null, 식지: null, 장지: null },
@@ -262,6 +267,11 @@ export function createGayageumRuntime(
   let contactOrder = 0;
   const pendingContacts = new Map<number, PendingContact>();
   let scaleRunning = false;
+  // 3D 손: SVG 손과 같은 타이밍을 받아 같은 rAF 안에서 그려진다.
+  let hands: Hands3D | null = null;
+  let handsBusy = false;
+  let lastRightFinger: Finger = "식지";
+  let lastLeftOn = false;
 
   let synth: GayageumSynth | null = null;
 
@@ -277,6 +287,10 @@ export function createGayageumRuntime(
 
   function refreshRefs(): void {
     refs.stage = byId<SVGSVGElement>("stage");
+    refs.stageFront = byId<SVGSVGElement>("stage-front");
+    (Object.keys(LABEL_IDS) as LabelKey[]).forEach((key) => {
+      refs.labels[key] = byId<SVGGElement>(LABEL_IDS[key]);
+    });
     refs.handRight = byId<SVGGElement>("hand-right");
     refs.handLeft = byId<SVGGElement>("hand-left");
     refs.rightFingers.모지 = byId<SVGGElement>(RIGHT_IDS.모지);
@@ -314,6 +328,15 @@ export function createGayageumRuntime(
     target?.setAttribute("transform", `translate(${format(point.x)} ${format(point.y)})`);
     if (side === "right") rightRoot = { ...point };
     else leftRoot = { ...point };
+    hands?.setRoot(side, point);
+  }
+
+  function writeLabelShift(key: LabelKey, x: number, y: number): void {
+    refs.labels[key]?.setAttribute("transform", `translate(${format(x)} ${format(y)})`);
+  }
+
+  function clearLabelShift(): void {
+    (Object.keys(refs.labels) as LabelKey[]).forEach((key) => refs.labels[key]?.removeAttribute("transform"));
   }
 
   function setRightFinger(finger: Finger, pose: FingerPose): void {
@@ -455,7 +478,7 @@ export function createGayageumRuntime(
   }
 
   function hasVisualWork(): boolean {
-    return tweens.size > 0 || vibrations.size > 0 || reducedFlashes.size > 0 || wave !== null || meterStartedAt !== null || cameraFollowPending;
+    return tweens.size > 0 || vibrations.size > 0 || reducedFlashes.size > 0 || wave !== null || meterStartedAt !== null || cameraFollowPending || handsBusy;
   }
 
   function clearWakeTimer(): void {
@@ -659,6 +682,7 @@ export function createGayageumRuntime(
     updateWave(frameAt);
     updateMeter(frameAt);
     updateCameraFollow(frameAt);
+    handsBusy = hands ? hands.render(frameAt) : false;
     lastFrameAt = frameAt;
 
     if (hasVisualWork() || (timeline[0] && timeline[0].at - frameAt <= 34)) requestFrame();
@@ -683,7 +707,10 @@ export function createGayageumRuntime(
 
   function writeCamera(box: CameraBox): void {
     camera.current = [...box];
-    refs.stage?.setAttribute("viewBox", box.map(format).join(" "));
+    const viewBox = box.map(format).join(" ");
+    refs.stage?.setAttribute("viewBox", viewBox);
+    refs.stageFront?.setAttribute("viewBox", viewBox);
+    hands?.setViewBox(box);
   }
 
   function cameraTo(box: CameraBox, stringNumber: number | null, startAt: number, jump = false): void {
@@ -796,6 +823,7 @@ export function createGayageumRuntime(
     cancelTweens("lf-");
     hidePressMarks();
     fadeWaveForRetarget(frameAt);
+    hands?.settleYoseong(frameAt);
   }
 
   function animateReducedHands(right: Point, left: Point, leftOn: boolean, datum: StringDatum, startAt: number): void {
@@ -824,6 +852,11 @@ export function createGayageumRuntime(
     (["모지", "식지", "장지"] as const).forEach((finger) => setRightFinger(finger, { dy: 0, angle: 0 }));
     leftPressPose.forEach((_, index) => setLeftPressFinger(index, leftOn ? { dy: 1.5, angle: 2 } : { dy: 0, angle: 0 }));
     if (leftOn) showPressMarks(datum, left.x);
+    lastRightFinger = datum.finger;
+    lastLeftOn = leftOn;
+    hands?.anchorRight(datum.finger, startAt, 1);
+    hands?.releaseRight(startAt, 1);
+    hands?.holdLeft(leftOn);
   }
 
   function animateLeft(datum: StringDatum, motionStart: number, contactAt: number, duration: number, enabled: boolean): void {
@@ -831,23 +864,32 @@ export function createGayageumRuntime(
     leftGoal = target;
     hidePressMarks();
 
+    lastLeftOn = enabled;
     if (reducedMotion) {
       setRoot("left", target);
       leftPressPose.forEach((_, index) => setLeftPressFinger(index, enabled ? { dy: 1.5, angle: 2 } : { dy: 0, angle: 0 }));
       if (enabled) showPressMarks(datum, target.x);
+      hands?.holdLeft(enabled);
     } else {
       resetLeftFingers(motionStart);
+      hands?.releaseLeft(motionStart, 80);
       animateRoot("left", target, motionStart, duration, swiftOut);
       if (enabled) {
         const pressAt = motionStart + duration;
         queueEvent(pressAt, () => {
           leftPressPose.forEach((_, index) => animateLeftFinger(index, { dy: 1.5, angle: 2 }, pressAt, 100));
+          hands?.pressLeft(pressAt);
         }, "L");
         queueEvent(pressAt + 100, () => showPressMarks(datum, target.x), "L");
       }
     }
 
-    if (enabled) queueEvent(contactAt + 150, () => startWave(datum, contactAt + 150), "L");
+    if (enabled) {
+      queueEvent(contactAt + 150, () => {
+        startWave(datum, contactAt + 150);
+        if (!reducedMotion) hands?.yoseongLeft(contactAt + 150);
+      }, "L");
+    }
   }
 
   function performContact(
@@ -918,6 +960,9 @@ export function createGayageumRuntime(
       };
       animateRoot("right", partial, pressAt, 70, swiftOut);
       resetRightFingers(pressAt, 80, datum.finger);
+      lastRightFinger = datum.finger;
+      hands?.anchorRight(datum.finger, pressAt, 70);
+      hands?.pluckRight(datum.finger, pressAt);
       const sign = RIGHT_FINGERS[datum.finger].direction;
       const prep: FingerPose = { dy: -3 * sign, angle: 3 * sign };
       const contactPose: FingerPose = {
@@ -984,6 +1029,9 @@ export function createGayageumRuntime(
     } else {
       animateRoot("right", target, motionStart, rightDuration, swiftOut);
       resetRightFingers(invokedAt, 80, datum.finger);
+      lastRightFinger = datum.finger;
+      hands?.anchorRight(datum.finger, motionStart, rightDuration);
+      queueEvent(contactAt - 100, () => hands?.pluckRight(datum.finger, contactAt - 100), "R");
       animateLeft(datum, motionStart, contactAt, leftDuration, settings.yoseongOn);
       const sign = RIGHT_FINGERS[datum.finger].direction;
       const prep: FingerPose = { dy: -3 * sign, angle: 3 * sign };
@@ -1020,6 +1068,7 @@ export function createGayageumRuntime(
       cancelRightRetarget();
       cancelLeftRetarget(now());
       resetRightFingers(now(), 120);
+      hands?.releaseRight(now(), 120);
       setPhase("IDLE");
     }
     if (wasRunning && notify) callbacks.onScaleStop?.();
@@ -1129,6 +1178,7 @@ export function createGayageumRuntime(
     setRoot("left", leftGoal);
     (["모지", "식지", "장지"] as const).forEach((finger) => setRightFinger(finger, { dy: 0, angle: 0 }));
     leftPressPose.forEach((_, index) => setLeftPressFinger(index, { dy: 0, angle: 0 }));
+    hands?.reset();
     setPhase("IDLE");
     if (wasScale) callbacks.onScaleStop?.();
   }
@@ -1151,10 +1201,36 @@ export function createGayageumRuntime(
   motionQuery?.addEventListener?.("change", onMotionPreference);
   hostWindow.addEventListener("resize", onResize, { passive: true });
 
+  function attachHands(next: Hands3D | null): void {
+    if (disposed || next === hands) return;
+    if (hands) {
+      hands.setLabelSink(null);
+      hands.setInvalidate(() => undefined);
+    }
+    hands = next;
+    handsBusy = false;
+    clearLabelShift();
+    if (!hands) return;
+    if (!refsReady) refreshRefs();
+    hands.setInvalidate(requestFrame);
+    hands.setLabelSink(writeLabelShift);
+    hands.setViewBox(camera.current);
+    hands.anchorRight(lastRightFinger, now(), 1);
+    hands.setRoot("right", rightRoot);
+    hands.setRoot("left", leftRoot);
+    hands.holdLeft(lastLeftOn);
+    requestFrame();
+  }
+
   function dispose(): void {
     if (disposed) return;
     scaleRunning = false;
     visibilityHidden();
+    if (hands) {
+      hands.setLabelSink(null);
+      hands.setInvalidate(() => undefined);
+      hands = null;
+    }
     disposed = true;
     motionQuery?.removeEventListener?.("change", onMotionPreference);
     hostWindow.removeEventListener("resize", onResize);
@@ -1169,6 +1245,7 @@ export function createGayageumRuntime(
     stopScale,
     setMaster: applyMaster,
     visibilityHidden,
+    attachHands,
     dispose,
   };
 }

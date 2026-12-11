@@ -1,6 +1,9 @@
 const CACHE_PREFIX = "gayageum-v";
-const CACHE = `${CACHE_PREFIX}20260718-1`;
+const CACHE = `${CACHE_PREFIX}20261211-1`;
 const PRECACHE = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png"];
+// 3D 손 모델(약 2.2 MB)은 셸 설치를 막지 않도록 실패해도 무시하는 선택 캐시로 둔다.
+// 3D 손용 three.js 청크는 파일명이 해시라 HTML에 없으므로 첫 실행 때 fetch 핸들러가 저장한다.
+const OPTIONAL_PRECACHE = ["/models/gayageum_hands_web.glb"];
 
 async function installOfflineShell() {
   const cache = await caches.open(CACHE);
@@ -18,7 +21,7 @@ async function installOfflineShell() {
     if (url.origin === self.location.origin && url.pathname !== "/") assets.add(url.pathname + url.search);
   }
   await Promise.all(
-    [...assets].map(async (path) => {
+    [...assets, ...OPTIONAL_PRECACHE].map(async (path) => {
       try {
         const asset = await fetch(path);
         if (asset.ok) await cache.put(path, asset);
