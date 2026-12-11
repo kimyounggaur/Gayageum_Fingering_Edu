@@ -21,6 +21,7 @@ import {
 import { InstrumentLabels, InstrumentStage } from "./InstrumentStage";
 import type { Hands3D } from "./hands3d";
 import { createGayageumRuntime, type ScaleConfig } from "./runtime";
+import { prefetchRulebook, RulebookBody } from "./RulebookLoader";
 
 type Settings = {
   labelMode: LabelMode;
@@ -30,7 +31,7 @@ type Settings = {
   volume: number;
 };
 
-type SheetName = "help" | "finger" | "detail" | "scale" | null;
+type SheetName = "help" | "finger" | "detail" | "scale" | "rulebook" | null;
 type HelpTab = "guide" | "settings" | "sources";
 
 type PendingPress = {
@@ -80,7 +81,7 @@ function safeWrite(key: string, value: unknown) {
   }
 }
 
-function BottomSheet({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+function BottomSheet({ title, onClose, children, wide = false, book = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; book?: boolean }) {
   const startY = useRef<number | null>(null);
 
   useEffect(() => {
@@ -93,7 +94,7 @@ function BottomSheet({ title, onClose, children, wide = false }: { title: string
 
   return (
     <div className="sheet-backdrop" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className={`bottom-sheet${wide ? " sheet-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <section className={`bottom-sheet${wide ? " sheet-wide" : ""}${book ? " sheet-book" : ""}`} role="dialog" aria-modal="true" aria-labelledby="sheet-title">
         <button
           className="sheet-drag-handle"
           aria-label="아래로 밀어 닫기"
@@ -135,6 +136,7 @@ export function GayageumApp() {
   const [active, setActive] = useState<StringDatum | null>(null);
   const [pressed, setPressed] = useState<Set<number>>(() => new Set());
   const [sheet, setSheet] = useState<SheetName>(null);
+  const [bookStart, setBookStart] = useState<string | null>(null);
   const [helpTab, setHelpTab] = useState<HelpTab>("guide");
   const [detail, setDetail] = useState<StringDatum | null>(null);
   const [onboarding, setOnboarding] = useState<0 | 1 | 2>(0);
@@ -302,6 +304,23 @@ export function GayageumApp() {
   }, [toast]);
 
   useEffect(() => {
+    // 룰북 본문은 별도 청크다. 3D 손이 먼저 내려받도록 잠시 기다렸다가 한가할 때 미리 받아 두면
+    // 처음 열 때 바로 보이고, 서비스 워커가 있으면 오프라인용으로도 저장된다(데이터 절약 모드는 건너뛴다).
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (connection?.saveData) return;
+    const idle = window as Window & { requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+    let idleId: number | undefined;
+    const timer = window.setTimeout(() => {
+      if (idle.requestIdleCallback) idleId = idle.requestIdleCallback(prefetchRulebook, { timeout: 10000 });
+      else prefetchRulebook();
+    }, 3000);
+    return () => {
+      window.clearTimeout(timer);
+      if (idleId !== undefined) idle.cancelIdleCallback?.(idleId);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!sheet && onboarding === 0) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const background = Array.from(document.querySelectorAll<HTMLElement>(".app-header, .learning-layout, .install-banner"));
@@ -423,6 +442,11 @@ export function GayageumApp() {
     setSheet("help");
   };
 
+  const openRulebook = (chapter: string | null = null) => {
+    setBookStart(chapter);
+    setSheet("rulebook");
+  };
+
   const startScale = () => {
     runtimeRef.current?.startScale(scaleConfig);
     setSheet(null);
@@ -444,6 +468,14 @@ export function GayageumApp() {
         </div>
         <span className={`badge-dot${badge ? " earned" : ""}`} title={badge ? "열두 줄 탐험 완료" : "열두 줄 탐험 중"} aria-label={badge ? "열두 줄 탐험 배지 획득" : "열두 줄 탐험 진행 중"}>十二</span>
         <div className="header-actions">
+          <button className="icon-button book-button" aria-label="룰북 열기" title="룰북" onClick={() => openRulebook()}>
+            <span className="book-pill" aria-hidden="true">
+              <svg viewBox="0 0 20 20" width="18" height="18" focusable="false">
+                <path d="M2 4.6c2.9-1.3 5.8-1.2 8 .5v11c-2.3-1.7-5.1-1.8-8-.6z M18 4.6c-2.9-1.3-5.8-1.2-8 .5v11c2.3-1.7 5.1-1.8 8-.6z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
+              </svg>
+              <span className="book-label">룰북</span>
+            </span>
+          </button>
           <button className="icon-button" aria-label="음소거" aria-pressed={muted} onClick={() => setMuted((value) => !value)}>
             <span aria-hidden="true">{muted ? "♩" : "♪"}</span>
           </button>
@@ -566,6 +598,7 @@ export function GayageumApp() {
             <div className="finger-map-row"><span style={{ background: FINGER_COLOR.모지 }} />9–12현 <strong>모지</strong></div>
           </div>
           <p className="notice-card">{FINGER_DISCLAIMER}</p>
+          <button className="text-link" onClick={() => openRulebook("3")}>룰북 3장에서 그림으로 자세히 보기 →</button>
         </BottomSheet>
       )}
 
@@ -585,6 +618,7 @@ export function GayageumApp() {
           <p className="reference-note">{detail.freq.toFixed(2)} Hz · 12평균율(A4=440Hz) 참고치</p>
           <p className="family-line">같은 계이름 <b>{detail.sol}</b>: {SOLFEGE_FAMILY[detail.sol].map((n) => `${n}현`).join(" · ")}</p>
           <button className="text-link" onClick={() => setSheet("finger")}>손가락 배정 근거와 안내 보기 →</button>
+          <button className="text-link" onClick={() => openRulebook("4")}>룰북 4장에서 읽는 법 보기 →</button>
         </BottomSheet>
       )}
 
@@ -603,6 +637,13 @@ export function GayageumApp() {
           <div className="bpm-row"><label htmlFor="bpm">빠르기</label><output>{scaleConfig.bpm} BPM</output></div>
           <input id="bpm" className="range-input" type="range" min="40" max="120" step="5" value={scaleConfig.bpm} onChange={(event) => setScaleConfig((current) => ({ ...current, bpm: Number(event.target.value) }))} />
           <button className="primary-action" onClick={startScale}>♪ 이 음계 들어보기</button>
+          <button className="text-link" onClick={() => openRulebook("7")}>룰북 7장에서 그림으로 보기 →</button>
+        </BottomSheet>
+      )}
+
+      {sheet === "rulebook" && (
+        <BottomSheet title="룰북" onClose={() => setSheet(null)} book>
+          <RulebookBody initialChapter={bookStart} />
         </BottomSheet>
       )}
 
@@ -623,6 +664,7 @@ export function GayageumApp() {
               </ol>
               <div className="shortcut-card"><b>키보드</b><span>1–9 · 0=10현 · −=11현 · = =12현 · ← → 이동</span></div>
               <p className="notice-card">{FINGER_DISCLAIMER}</p>
+              <button className="text-link" onClick={() => openRulebook("1")}>룰북에서 그림으로 자세히 보기 →</button>
             </div>
           )}
           {helpTab === "settings" && (
