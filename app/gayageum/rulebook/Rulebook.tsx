@@ -6,7 +6,7 @@ import { Figure } from "./Figure";
 import { FIGURES } from "./registry";
 
 export type RulebookProps = {
-  /** 열 때 보여 줄 장. 없으면 마지막으로 읽던 장(처음이면 1장). */
+  /** 열 때 보여 줄 장. 없으면 마지막으로 읽던 장(처음이면 시작하기). */
   initialChapter?: string | null;
 };
 
@@ -14,7 +14,7 @@ type NavSource = "start" | "toc" | "pager" | "xref" | "figure";
 type Go = (chapterId: string, options?: { figure?: string; source?: NavSource }) => void;
 
 /** 이번에 앱을 열어 둔 동안 마지막으로 읽던 장(저장소에는 남기지 않는다). */
-let lastChapter = "1";
+let lastChapter = "S";
 
 const INLINE = /(\*\*[^*]+\*\*|\{ch:[0-9A-Z]+\|[^}]+\})/g;
 const XREF = /^\{ch:([0-9A-Z]+)\|(.+)\}$/;
@@ -138,7 +138,7 @@ const figureCountOf = (chapter: Chapter) => chapter.blocks.filter((block) => blo
 
 const Toc = memo(function Toc({ chapterId, open, tab, setTab, go }: { chapterId: string; open: boolean; tab: TocTab; setTab: (tab: TocTab) => void; go: Go }) {
   return (
-    <nav id="rb-toc" className={`rb-toc${open ? " open" : ""}`} aria-label="룰북 차례">
+    <nav id="rb-toc" className={`rb-toc${open ? " open" : ""}`} aria-label="매뉴얼 차례">
       <div className="rb-tabs" role="group" aria-label="차례 보기 방식">
         <button type="button" aria-pressed={tab === "chapters"} onClick={() => setTab("chapters")}>
           장 차례
@@ -197,9 +197,9 @@ const Toc = memo(function Toc({ chapterId, open, tab, setTab, go }: { chapterId:
 
 const WIDE = "(min-width: 760px)";
 
-/** 룰북 본문. 도움말 시트 같은 BottomSheet 안쪽에 들어간다(껍데기는 GayageumApp이 즉시 그린다). */
+/** 온라인 매뉴얼 본문. 도움말 시트 같은 BottomSheet 안쪽에 들어간다(껍데기는 GayageumApp이 즉시 그린다). */
 export function Rulebook({ initialChapter }: RulebookProps) {
-  const [chapterId, setChapterId] = useState(() => (initialChapter && CHAPTER_BY_ID[initialChapter] ? initialChapter : CHAPTER_BY_ID[lastChapter] ? lastChapter : "1"));
+  const [chapterId, setChapterId] = useState(() => (initialChapter && CHAPTER_BY_ID[initialChapter] ? initialChapter : CHAPTER_BY_ID[lastChapter] ? lastChapter : "S"));
   const [tocOpen, setTocOpen] = useState(false);
   const [tab, setTab] = useState<TocTab>("chapters");
   const [nav, setNav] = useState(0);
@@ -301,7 +301,7 @@ export function Rulebook({ initialChapter }: RulebookProps) {
       </div>
       <div className="rb-main">
         <Toc chapterId={chapterId} open={tocOpen} tab={tab} setTab={setTab} go={go} />
-        <div ref={scrollRef} className="rb-scroll" tabIndex={0} role="region" aria-label="룰북 본문" inert={tocOpen}>
+        <div ref={scrollRef} className="rb-scroll" tabIndex={0} role="region" aria-label="매뉴얼 본문" inert={tocOpen}>
           <ChapterView key={chapter.id} chapter={chapter} go={go} />
         </div>
       </div>

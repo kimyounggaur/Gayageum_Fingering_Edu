@@ -13,6 +13,10 @@ export const APP_H = 844;
 /** 앱 CSS와 같은 구역 높이 */
 export const ZONE = { header: 52, minimap: 32, stageTop: 84, stageBottom: 551, info: 96, quick: 44, keypad: 152 } as const;
 
+/** 머리줄 ‘매뉴얼’ 단추(알약)의 폭(폭 390px 화면에서 실제로 잰 값, 76.8). 오른쪽 끝은 288이다. */
+export const BOOK_PILL_W = 77;
+export const BOOK_PILL_RIGHT = 288;
+
 export const PAPER = "#FBF6EB";
 export const PAGE = "#EFE5D0";
 export const KEY_BG = "#FFFAF0";
@@ -62,7 +66,7 @@ export type ScreenOpts = {
 
 /* ───────── 헤더 ───────── */
 
-export function MHeader({ badge = false, muted = false, book = true, bookLabel = true, line = true }: { badge?: boolean; muted?: boolean; book?: boolean; bookLabel?: boolean; line?: boolean }) {
+export function MHeader({ badge = false, muted = false, book = true, bookLabel = true, line = true, hideBadge = false }: { badge?: boolean; muted?: boolean; book?: boolean; bookLabel?: boolean; line?: boolean; hideBadge?: boolean }) {
   return (
     <g>
       <rect x={0} y={0} width={APP_W} height={ZONE.header} fill={PAPER} />
@@ -77,19 +81,21 @@ export function MHeader({ badge = false, muted = false, book = true, bookLabel =
       <text x={55} y={38} fontSize={9} fill={C.muted} fontFamily={FONT}>
         열두 현, 손끝으로 익히기
       </text>
+      {!hideBadge && (
       <g opacity={badge ? 1 : 0.45}>
         <circle cx={176} cy={26} r={14.5} fill={badge ? "#F3DFAC" : "none"} stroke={badge ? "#B08954" : "#A98F5F"} strokeDasharray={badge ? undefined : "3 2.4"} />
         <text x={176} y={29} fontSize={8} fill={badge ? "#704822" : "#A98F5F"} textAnchor="middle" fontFamily={SERIF}>
           十二
         </text>
       </g>
+      )}
       {book && (
         <g>
-          <rect x={bookLabel ? 224 : 244} y={8} width={bookLabel ? 64 : 36} height={36} rx={18} fill="#FBF3EE" stroke="#D9B3A8" />
-          <BookIcon x={bookLabel ? 233 : 252} y={17} size={18} color={C.red} sw={1.8} />
+          <rect x={bookLabel ? BOOK_PILL_RIGHT - BOOK_PILL_W : 248} y={8} width={bookLabel ? BOOK_PILL_W : 36} height={36} rx={18} fill="#FBF3EE" stroke="#D9B3A8" />
+          <BookIcon x={bookLabel ? BOOK_PILL_RIGHT - BOOK_PILL_W + 10 : 257} y={17} size={18} color={C.red} sw={1.8} />
           {bookLabel && (
-            <text x={259} y={30.5} fontSize={12.5} fontWeight={800} fill={C.red} fontFamily={FONT}>
-              룰북
+            <text x={BOOK_PILL_RIGHT - BOOK_PILL_W + 34} y={30.5} fontSize={12.5} fontWeight={800} fill={C.red} fontFamily={FONT} letterSpacing={-0.25}>
+              매뉴얼
             </text>
           )}
         </g>
@@ -257,11 +263,11 @@ export function QBtn({ x, w, label, dot, red = false, y }: { x: number; w: numbe
   );
 }
 
-export function MQuick({ y = ZONE.stageBottom + 1 + ZONE.info, yoseong = false, haptic = true, scale = null }: { y?: number; yoseong?: boolean; haptic?: boolean; scale?: { cur: number; total: number; bpm: number } | null }) {
+export function MQuick({ y = ZONE.stageBottom + 1 + ZONE.info, yoseong = false, haptic = true, scale = null, line = true }: { y?: number; yoseong?: boolean; haptic?: boolean; scale?: { cur: number; total: number; bpm: number } | null; line?: boolean }) {
   return (
     <g>
       <rect x={0} y={y} width={APP_W} height={ZONE.quick} fill={PAPER} />
-      <line x1={0} y1={y + ZONE.quick - 0.5} x2={APP_W} y2={y + ZONE.quick - 0.5} stroke="#E3D5B8" />
+      {line && <line x1={0} y1={y + ZONE.quick - 0.5} x2={APP_W} y2={y + ZONE.quick - 0.5} stroke="#E3D5B8" />}
       {scale ? (
         <g>
           <rect x={9} y={y} width={APP_W - 18} height={44} rx={11} fill={C.red} />
@@ -409,21 +415,21 @@ export function MLandscape({ id, active = null, pressed = [], trunc = true, labe
       </Stage>
       <rect x={0} y={0} width={left} height={44} fill={PAPER} opacity={0.94} />
       <line x1={0} y1={43.5} x2={left} y2={43.5} stroke="#D8C9A7" />
-      <rect x={12} y={5} width={34} height={34} rx={10} fill={C.red} />
-      <text x={29} y={29.5} fontSize={21} fontWeight={700} fill="#FFF9EC" textAnchor="middle" fontFamily={SERIF}>
+      <rect x={12} y={7} width={30} height={30} rx={10} fill={C.red} />
+      <text x={27} y={28.5} fontSize={18} fontWeight={700} fill="#FFF9EC" textAnchor="middle" fontFamily={SERIF}>
         琴
       </text>
-      <text x={55} y={28} fontSize={17} fontWeight={850} fill={C.ink} fontFamily={FONT} letterSpacing={-0.7}>
+      <text x={51} y={28} fontSize={17} fontWeight={850} fill={C.ink} fontFamily={FONT} letterSpacing={-0.7}>
         가야금 운지법
       </text>
-      <circle cx={190} cy={22} r={14.5} fill="none" stroke="#A98F5F" strokeDasharray="3 2.4" opacity={0.45} />
-      <rect x={left - 178} y={4} width={64} height={36} rx={18} fill="#FBF3EE" stroke="#D9B3A8" />
-      <BookIcon x={left - 169} y={13} size={18} color={C.red} sw={1.8} />
-      <text x={left - 143} y={26.5} fontSize={12.5} fontWeight={800} fill={C.red} fontFamily={FONT}>
-        룰북
+      <circle cx={171} cy={22} r={14.5} fill="none" stroke="#A98F5F" strokeDasharray="3 2.4" opacity={0.45} />
+      <rect x={left - 102 - BOOK_PILL_W} y={4} width={BOOK_PILL_W} height={36} rx={18} fill="#FBF3EE" stroke="#D9B3A8" />
+      <BookIcon x={left - 102 - BOOK_PILL_W + 10} y={13} size={18} color={C.red} sw={1.8} />
+      <text x={left - 102 - BOOK_PILL_W + 34} y={26.5} fontSize={12.5} fontWeight={800} fill={C.red} fontFamily={FONT} letterSpacing={-0.25}>
+        매뉴얼
       </text>
-      <NoteGlyph x={left - 98} y={12} size={20} />
-      <text x={left - 52} y={29} fontSize={20} fontWeight={800} fill={C.ink} textAnchor="middle" fontFamily={FONT}>
+      <NoteGlyph x={left - 88} y={12} size={20} />
+      <text x={left - 32} y={29} fontSize={20} fontWeight={800} fill={C.ink} textAnchor="middle" fontFamily={FONT}>
         ?
       </text>
       <text x={14} y={LAND_H - 8} fontSize={9} fontWeight={750} fill={C.green} fontFamily={FONT}>

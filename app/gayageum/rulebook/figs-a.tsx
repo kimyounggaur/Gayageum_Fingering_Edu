@@ -6,7 +6,7 @@ import { APP_H, APP_W, AppScreen, Crop, DecayBars, MHeader, MInfo, MKey, MKeypad
 /* ════════ 1장 · 한눈에 보는 화면 ════════ */
 
 const mapItems: readonly { n: number; title: string; body: string; zone: number }[] = [
-  { n: 1, title: "머리줄", body: "룰북·소리·도움말 단추", zone: 26 },
+  { n: 1, title: "머리줄", body: "매뉴얼·소리·도움말 단추", zone: 26 },
   { n: 2, title: "미니맵", body: "열두 줄 위치를 보고\n눌러서 카메라 이동", zone: 68 },
   { n: 3, title: "무대", body: "가야금과 두 손이\n움직이는 곳", zone: 318 },
   { n: 4, title: "정보 패널", body: "누른 줄의 이름·구음\n음높이·소리 상태", zone: 599 },
@@ -56,7 +56,7 @@ const screenMap: FigureDef = {
 const headerParts: readonly { n: number; x: number; title: string; body: string }[] = [
   { n: 1, x: 55, title: "앱 이름", body: "빨간 琴 도장과 ‘가야금 운지법’" },
   { n: 2, x: 176, title: "十二 배지", body: "열두 줄을 다 눌러 보면 노랗게 켜져요" },
-  { n: 3, x: 256, title: "룰북 단추", body: "지금 보는 이 책을 여는 단추" },
+  { n: 3, x: 250, title: "매뉴얼 단추", body: "지금 보는 이 책을 여는 단추" },
   { n: 4, x: 312, title: "소리 켬·끔", body: "♪는 소리 켬, ♩는 음소거예요" },
   { n: 5, x: 358, title: "도움말", body: "사용법·설정·출처 세 갈래" },
 ];
@@ -65,8 +65,8 @@ const headerZoom: FigureDef = {
   id: "header-zoom",
   h: 262,
   title: "머리줄 단추 읽기",
-  alt: "화면 맨 위 머리줄을 확대했습니다. 왼쪽부터 앱 이름, 열두 줄 배지, 룰북 단추, 소리 켬·끔 단추, 도움말 단추가 있고 번호와 설명이 아래에 붙어 있습니다.",
-  caption: "룰북 단추는 소리 단추 바로 왼쪽에 있어요. 좁은 화면에서는 책 모양만 보일 수 있어요.",
+  alt: "화면 맨 위 머리줄을 확대했습니다. 왼쪽부터 앱 이름, 열두 줄 배지, 매뉴얼 단추, 소리 켬·끔 단추, 도움말 단추가 있고 번호와 설명이 아래에 붙어 있습니다.",
+  caption: "매뉴얼 단추는 소리 단추 바로 왼쪽에 있어요. 좁은 화면에서는 책 모양만 보일 수 있어요.",
   draw: (fid) => {
     const k = 0.9;
     const x0 = (360 - APP_W * k) / 2;
@@ -313,27 +313,27 @@ const gridPortrait: FigureDef = {
 
 const gridLandscape: FigureDef = {
   id: "grid-landscape",
-  h: 296,
+  h: 292,
   title: "가로 화면의 건반 배열",
   alt: "가로 화면의 건반 열두 칸입니다. 위에서 아래로 10 11 12, 7 8 9, 4 5 6, 1 2 3 순서이며 위가 높은 음, 아래가 낮은 음입니다.",
   caption: "가로 화면은 3칸 × 4줄이에요. 위에서 아래로 12현쪽(높은 음)에서 1현쪽(낮은 음)으로 내려가요.",
   draw: () => (
     <g>
-      <Panel x={10} y={10} w={244} h={266} r={8} fill="#F7EFDF" />
-      <Crop x={14} y={14} w={236} h={258} vx={608} vy={90} vw={236} vh={256}>
+      <Panel x={10} y={10} w={244} h={262} r={8} fill="#F7EFDF" />
+      <Crop x={14} y={14} w={236} h={254} vx={608} vy={90} vw={236} vh={254}>
         <MLandscape id="gl" />
       </Crop>
-      <Arrow x1={290} y1={254} x2={290} y2={36} color={C.muted} w={2} head={8} />
-      <T x={300} y={50} size={11.5} tone="red" weight={800}>
+      <Arrow x1={284} y1={254} x2={284} y2={36} color={C.muted} w={2} head={8} />
+      <T x={294} y={50} size={11.5} tone="red" weight={800}>
         높은 음
       </T>
-      <T x={300} y={68} size={10.5} tone="mute" weight={500}>
+      <T x={294} y={68} size={10.5} tone="mute" weight={500}>
         10·11·12현
       </T>
-      <T x={300} y={242} size={11.5} tone="green" weight={800}>
+      <T x={294} y={242} size={11.5} tone="green" weight={800}>
         낮은 음
       </T>
-      <T x={300} y={260} size={10.5} tone="mute" weight={500}>
+      <T x={294} y={260} size={10.5} tone="mute" weight={500}>
         1·2·3현
       </T>
     </g>

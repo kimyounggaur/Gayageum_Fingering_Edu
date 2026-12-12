@@ -3,7 +3,7 @@ import { FINGER_COLOR, STRING_DATA, yOf, type Finger, type StringDatum } from ".
 import { RIGHT_FINGERS } from "../handGeometry";
 
 /**
- * 룰북 삽화 도구함.
+ * 온라인 매뉴얼 삽화 도구함.
  * - 모든 삽화는 폭 360 단위의 SVG이며, 글자는 TONES에 등록된 (글자색, 바탕색) 쌍만 쓴다.
  *   쌍마다 대비비를 tests/rulebook.test.mjs가 계산해 확인한다.
  * - 악기·손 그림은 앱 무대(InstrumentStage)와 같은 좌표·색을 쓴다(1 단위 ≈ 1 mm).
@@ -410,7 +410,7 @@ export function Switch({ x, y, on, w = 34, h = 18 }: { x: number; y: number; on:
   );
 }
 
-/** 열린 책 아이콘(룰북 단추와 표지에 쓴다). 20×20 기준. */
+/** 열린 책 아이콘(매뉴얼 단추와 표지에 쓴다). 20×20 기준. */
 export function BookIcon({ x, y, size = 20, color = C.red, sw = 1.7 }: { x: number; y: number; size?: number; color?: string; sw?: number }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${size / 20})`}>

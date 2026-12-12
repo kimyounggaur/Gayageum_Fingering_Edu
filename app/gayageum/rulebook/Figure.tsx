@@ -1,6 +1,6 @@
 import { FIG_W, type FigureDef } from "./kit";
 
-/** 룰북 삽화 한 장: 번호 붙은 그림 + 캡션. 그림은 role="img"로 읽히고, 대체 글(alt)이 설명을 맡는다. */
+/** 온라인 매뉴얼 삽화 한 장: 번호 붙은 그림 + 캡션. 그림은 role="img"로 읽히고, 대체 글(alt)이 설명을 맡는다. */
 export function Figure({ def, label }: { def: FigureDef; label: string }) {
   const titleId = `rbt-${def.id}`;
   const descId = `rbd-${def.id}`;
