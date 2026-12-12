@@ -6,6 +6,20 @@ const dir = new URL("../app/gayageum/rulebook/", import.meta.url);
 const read = (path, base = dir) => readFile(new URL(path, base), "utf8");
 const readApp = (path) => read(path, new URL("../app/gayageum/", import.meta.url));
 
+/** 온라인 매뉴얼의 코드 이름은 rulebook 이다(폴더·컴포넌트·CSS 접두사). 화면에 보이는 이름은 ‘매뉴얼’이다. */
+async function listFiles(rootUrl, pattern) {
+  const out = [];
+  async function walk(url) {
+    for (const entry of await readdir(url, { withFileTypes: true })) {
+      const child = new URL(entry.name + (entry.isDirectory() ? "/" : ""), url);
+      if (entry.isDirectory()) await walk(child);
+      else if (pattern.test(entry.name)) out.push(child);
+    }
+  }
+  await walk(rootUrl);
+  return out;
+}
+
 function withoutComments(source) {
   return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
@@ -58,7 +72,7 @@ const contrast = (a, b) => {
 
 test("삽화 정의: id가 겹치지 않고 모두 제목·대체 텍스트·설명을 가진다", async () => {
   const { defs } = await readFigureDefs();
-  assert.ok(defs.length >= 50, `삽화가 ${defs.length}개뿐입니다(50개 이상을 유지합니다)`);
+  assert.ok(defs.length >= 85, `삽화가 ${defs.length}개뿐입니다(85개 이상을 유지합니다)`);
   const ids = defs.map((def) => def.id);
   assert.equal(new Set(ids).size, ids.length, `겹치는 삽화 id: ${ids.filter((id, index) => ids.indexOf(id) !== index).join(", ")}`);
   for (const def of defs) {
@@ -93,26 +107,77 @@ test("chapters.ts: 정의된 삽화가 모두, 정확히 한 번씩, 존재하�
   assert.deepEqual(unused, [], `정의만 있고 본문에 들어가지 않은 삽화: ${unused.join(", ")}`);
 });
 
-test("장 구성: id·번호표시가 겹치지 않고, 1~16장에는 삽화가 최소 한 장 이상 있다", async () => {
+test("장 구성: 시작하기(S)·1~18장·부록 A~C가 차례대로 있고, 장마다 삽화가 최소 한 장 이상 있다", async () => {
   const source = await readChapterSource();
   const heads = readChapterHeads(source);
-  assert.ok(heads.length >= 18, `장이 ${heads.length}개뿐입니다(1~16장 + 부록 A·B)`);
+  assert.ok(heads.length >= 22, `장이 ${heads.length}개뿐입니다(시작하기 + 1~18장 + 부록 A·B·C)`);
   assert.equal(new Set(heads.map((head) => head.id)).size, heads.length, "장 id가 겹칩니다");
   for (const head of heads) {
     if (/^\d+$/.test(head.id)) {
       assert.equal(head.no, head.id, `${head.id}장: no가 id와 달라요`);
       assert.equal(head.label, `${head.id}장`, `${head.id}장: label이 "${head.id}장" 형식이 아니에요`);
+    } else if (head.id === "S") {
+      assert.equal(head.no, "시작", "S장: no가 ‘시작’이 아니에요");
+      assert.equal(head.label, "시작하기", "S장: label이 ‘시작하기’가 아니에요");
     } else {
       assert.equal(head.label, `부록 ${head.id}`, `${head.id}: label이 "부록 ${head.id}" 형식이 아니에요`);
     }
   }
+  assert.equal(heads[0].id, "S", "첫 장은 시작하기(S)여야 합니다(매뉴얼을 처음 열면 여기서 시작합니다)");
+  const numeric = heads.filter((head) => /^\d+$/.test(head.id)).map((head) => Number(head.id));
+  assert.deepEqual(numeric, Array.from({ length: 18 }, (_, index) => index + 1), "숫자 장은 1~18장이 빠짐없이 차례로 이어져야 합니다");
+  assert.deepEqual(
+    heads.filter((head) => !/^\d+$/.test(head.id) && head.id !== "S").map((head) => head.id),
+    ["A", "B", "C"],
+    "부록은 A·B·C 순서여야 합니다",
+  );
   // 장별로 나눠 삽화 수를 센다.
   const bodies = source.split(/\n\s{4}id:\s*"/).slice(1);
+  assert.equal(bodies.length, heads.length, "장 본문을 나누지 못했습니다");
   for (const body of bodies) {
     const id = body.slice(0, body.indexOf('"'));
-    if (!/^\d+$/.test(id)) continue;
     const count = (body.match(/\bfig\("/g) ?? []).length;
     assert.ok(count >= 1, `${id}장에 삽화가 없습니다`);
+  }
+});
+
+test("목차 묶음: 모든 장의 part가 PARTS에 있고, 처음 → 1부 → 2부 → 3부 → 부록 순서로 이어진다", async () => {
+  const source = await readChapterSource();
+  const partsBlock = source.match(/export const PARTS[^=]*=\s*\[([\s\S]*?)\];/);
+  assert.ok(partsBlock, "chapters.ts에서 PARTS를 찾지 못했습니다");
+  const defined = [...partsBlock[1].matchAll(/part:\s*(\d+)/g)].map((match) => Number(match[1]));
+  assert.deepEqual(defined, [0, 1, 2, 3, 4], "PARTS는 0~4 다섯 묶음이어야 합니다");
+  const bodies = source.split(/\n\s{4}id:\s*"/).slice(1);
+  const used = bodies.map((body) => Number(body.match(/\bpart:\s*(\d+)/)?.[1]));
+  assert.ok(used.every((part) => defined.includes(part)), "PARTS에 없는 part 번호를 쓰는 장이 있습니다");
+  assert.deepEqual(used, [...used].sort((a, b) => a - b), "장 순서와 part 순서가 어긋납니다");
+  for (const part of defined) assert.ok(used.includes(part), `${part}번 묶음에 속한 장이 하나도 없습니다`);
+});
+
+test("새로 늘린 장(시작하기·17·18·부록 C)에는 약속한 삽화가 들어 있다", async () => {
+  const source = await readChapterSource();
+  const bodies = Object.fromEntries(source.split(/\n\s{4}id:\s*"/).slice(1).map((body) => [body.slice(0, body.indexOf('"')), body]));
+  const expected = {
+    S: ["what-is-app", "first-run", "quick-start", "reading-paths", "manual-ui"],
+    17: ["class-prep", "class-screen", "lesson-flow", "sol-game", "practice-week"],
+    18: ["faq-badge", "trouble-hand-2d", "trouble-update", "trouble-keys", "trouble-haptic", "trouble-scale-stop"],
+    C: ["quick-card", "ref-strings"],
+  };
+  for (const [chapter, ids] of Object.entries(expected)) {
+    for (const id of ids) assert.ok(bodies[chapter]?.includes(`fig("${id}")`), `${chapter}장 본문에 삽화 "${id}"가 없습니다`);
+  }
+});
+
+test("화면에 보이는 이름은 ‘매뉴얼’이다: 앱·본문·서비스 워커 어디에도 옛 이름(룰북)이 남지 않는다", async () => {
+  const roots = [
+    [new URL("../app/", import.meta.url), /\.(?:tsx?|css)$/],
+    [new URL("../public/", import.meta.url), /\.(?:js|html|json|webmanifest|svg)$/],
+  ];
+  for (const [root, pattern] of roots) {
+    for (const file of await listFiles(root, pattern)) {
+      const text = await readFile(file, "utf8");
+      assert.ok(!text.includes("룰북"), `${file.pathname.split("/").slice(-3).join("/")}에 옛 이름 ‘룰북’이 남아 있습니다`);
+    }
   }
 });
 
@@ -120,7 +185,7 @@ test("본문 속 장 바로가기({ch:..|..})는 모두 실제 장을 가리킨�
   const source = await readChapterSource();
   const ids = new Set(readChapterHeads(source).map((head) => head.id));
   const links = [...source.matchAll(/\{ch:([0-9A-Z]+)\|([^}]+)\}/g)];
-  assert.ok(links.length >= 10, "장 바로가기가 거의 없습니다");
+  assert.ok(links.length >= 30, `장 바로가기가 ${links.length}개뿐입니다(30개 이상을 유지합니다)`);
   for (const [, id, label] of links) assert.ok(ids.has(id), `{ch:${id}|${label}}가 없는 장을 가리킵니다`);
 });
 
@@ -146,42 +211,49 @@ test("삽화 컴포넌트는 SVG에 role=img·제목·설명을 달고 그림 �
   assert.match(source, /<figcaption\b/);
 });
 
-test("룰북 본문은 지연 로드된다: 앱 쪽 코드는 Rulebook을 정적으로 import하지 않는다", async () => {
+test("매뉴얼 본문은 지연 로드된다: 앱 쪽 코드는 Rulebook을 정적으로 import하지 않는다", async () => {
   const [app, loader] = await Promise.all([readApp("GayageumApp.tsx"), readApp("RulebookLoader.tsx")]);
   for (const [name, source] of [["GayageumApp.tsx", app], ["RulebookLoader.tsx", loader]]) {
     const code = withoutComments(source);
-    assert.doesNotMatch(code, /import\s+(?!type\b)[^;]*from\s+["']\.\/rulebook\//, `${name}이 룰북 모듈을 정적으로 import합니다`);
+    assert.doesNotMatch(code, /import\s+(?!type\b)[^;]*from\s+["']\.\/rulebook\//, `${name}이 매뉴얼 모듈을 정적으로 import합니다`);
     assert.doesNotMatch(code, /from\s+["']\.\/rulebook\/(?:figs-|kit|mock|registry|chapters)/, `${name}이 삽화·본문 모듈을 직접 가져옵니다`);
   }
-  assert.match(withoutComments(loader), /import\(\s*["']\.\/rulebook\/Rulebook["']\s*\)/, "RulebookLoader.tsx가 동적 import로 룰북을 불러와야 합니다");
+  assert.match(withoutComments(loader), /import\(\s*["']\.\/rulebook\/Rulebook["']\s*\)/, "RulebookLoader.tsx가 동적 import로 매뉴얼을 불러와야 합니다");
 });
 
-test("머리줄 룰북 단추: 접근 가능한 이름이 있고 화면을 가리키는 맥락 링크가 있다", async () => {
+test("머리줄 매뉴얼 단추: 접근 가능한 이름과 눈에 보이는 글자가 있고, 화면을 가리키는 맥락 링크가 있다", async () => {
   const app = withoutComments(await readApp("GayageumApp.tsx"));
-  assert.match(app, /className="icon-button book-button"[^>]*aria-label="룰북 열기"/, "머리줄에 aria-label=룰북 열기 단추가 있어야 합니다");
-  assert.match(app, /openRulebook\("3"\)/, "손가락 안내 시트에서 룰북 3장으로 연결돼야 합니다");
-  assert.match(app, /openRulebook\("4"\)/, "자세히 보기 시트에서 룰북 4장으로 연결돼야 합니다");
-  assert.match(app, /openRulebook\("7"\)/, "음계 시트에서 룰북 7장으로 연결돼야 합니다");
-  assert.match(app, /openRulebook\("1"\)/, "도움말에서 룰북 1장으로 연결돼야 합니다");
+  assert.match(app, /className="icon-button book-button"[^>]*aria-label="온라인 매뉴얼 열기"/, "머리줄에 aria-label=온라인 매뉴얼 열기 단추가 있어야 합니다");
+  assert.match(app, /<span className="book-label">매뉴얼<\/span>/, "머리줄 단추에 ‘매뉴얼’ 글자가 보여야 합니다(좁은 화면에서만 CSS로 숨깁니다)");
+  assert.match(app, /openRulebook\("3"\)/, "손가락 안내 시트에서 매뉴얼 3장으로 연결돼야 합니다");
+  assert.match(app, /openRulebook\("4"\)/, "자세히 보기 시트에서 매뉴얼 4장으로 연결돼야 합니다");
+  assert.match(app, /openRulebook\("7"\)/, "음계 시트에서 매뉴얼 7장으로 연결돼야 합니다");
+  assert.match(app, /openRulebook\("S"\)/, "도움말에서 매뉴얼 시작하기(S)로 연결돼야 합니다");
+  assert.match(app, /<BottomSheet title="온라인 매뉴얼"[^\n]*\sbook>/, "매뉴얼 시트 제목이 ‘온라인 매뉴얼’이어야 합니다");
 });
 
-test("룰북 스타일: 머리줄이 좁아지면 글자를 줄이고, 본문 영역이 시트 안에서 스크롤된다", async () => {
+test("매뉴얼 스타일: 머리줄이 좁아지면 글자를 줄이고, 본문 영역이 시트 안에서 스크롤된다", async () => {
   const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(css, /\.sheet-book\s*\{[^}]*flex-direction:\s*column/, ".sheet-book은 세로 flex여야 합니다");
   assert.match(css, /\.rb-scroll\s*\{[^}]*overflow:\s*auto/, ".rb-scroll이 스크롤돼야 합니다");
-  assert.match(css, /@media \(max-width: 379px\)\s*\{[^}]*\.book-label\s*\{\s*display:\s*none/, "좁은 폭에서는 ‘룰북’ 글자를 숨겨 머리줄이 넘치지 않게 합니다");
+  // ‘매뉴얼’ 글자가 있는 머리줄은 폭 378px부터 한 줄에 들어가고(7px 여유 → 384px 이하에서 글자를 숨김),
+  // 글자 없이 로고·배지·단추 세 개가 들어가려면 약 345px(351px 이하에서 배지를 숨김)가 필요하다.
+  assert.match(css, /@media \(max-width: 384px\)\s*\{[^}]*\.book-label\s*\{\s*display:\s*none/, "좁은 폭에서는 ‘매뉴얼’ 글자를 숨겨 머리줄이 넘치지 않게 합니다");
   assert.match(css, /@media \(max-width: 351px\)\s*\{[^}]*\.badge-dot\s*\{\s*display:\s*none/, "아주 좁은 폭에서는 十二 배지를 숨깁니다");
+  assert.match(css, /@media \(orientation: landscape\) and \(max-height: 600px\) and \(max-width: 615px\)\s*\{[^}]*\.book-label\s*\{\s*display:\s*none/, "가로 화면의 좁은 폭에서도 ‘매뉴얼’ 글자를 숨깁니다");
+  assert.match(css, /@media \(orientation: landscape\) and \(max-height: 600px\) and \(max-width: 585px\)\s*\{[^}]*\.badge-dot\s*\{\s*display:\s*none/, "가로 화면의 아주 좁은 폭에서는 十二 배지를 숨깁니다");
+  assert.match(css, /\.book-pill\s*\{[^}]*display:\s*inline-flex/, "매뉴얼 단추(알약)는 글자 폭에 맞춰 늘어나야 합니다");
   assert.match(css, /\.rb-fig-svg\s*\{[^}]*width:\s*100%/, "삽화 SVG는 칸 너비에 맞게 늘어나야 합니다");
 });
 
-test("서비스 워커: 룰북을 넣으면서 캐시 이름을 올렸다(이전 셸을 계속 쓰지 않도록)", async () => {
+test("서비스 워커: 온라인 매뉴얼을 넣으면서 캐시 이름을 올렸다(이전 셸을 계속 쓰지 않도록)", async () => {
   const sw = await readFile(new URL("../public/sw.js", import.meta.url), "utf8");
   const match = sw.match(/const CACHE = `\$\{CACHE_PREFIX\}(\d{8})-(\d+)`;/);
   assert.ok(match, "sw.js의 CACHE 이름 형식을 읽지 못했습니다");
-  assert.ok(Number(match[1]) >= 20261212, `캐시 이름이 ${match[1]}-${match[2]} 입니다. 룰북 배포 이후 날짜로 올려야 새 셸이 설치됩니다`);
+  assert.ok(Number(match[1]) >= 20261213, `캐시 이름이 ${match[1]}-${match[2]} 입니다. 온라인 매뉴얼 배포 이후 날짜로 올려야 새 셸이 설치됩니다`);
 });
 
-test("빌드 결과: 서버 렌더 HTML엔 단추만 있고 룰북 본문은 별도 청크로 분리된다", async () => {
+test("빌드 결과: 서버 렌더 HTML엔 단추만 있고 매뉴얼 본문은 별도 청크로 분리된다", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("rulebook", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
@@ -192,25 +264,28 @@ test("빌드 결과: 서버 렌더 HTML엔 단추만 있고 룰북 본문은 별
   );
   assert.equal(response.status, 200);
   const html = await response.text();
-  assert.match(html, /class="icon-button book-button" aria-label="룰북 열기"/, "서버 HTML에 머리줄 룰북 단추가 있어야 합니다");
-  assert.ok(!html.includes("rb-root"), "룰북 본문(rb-root)이 첫 HTML에 들어 있습니다");
+  assert.match(html, /class="icon-button book-button" aria-label="온라인 매뉴얼 열기"/, "서버 HTML에 머리줄 매뉴얼 단추가 있어야 합니다");
+  assert.match(html, /<span class="book-label">매뉴얼<\/span>/, "서버 HTML의 머리줄 단추에 ‘매뉴얼’ 글자가 있어야 합니다");
+  assert.ok(!html.includes("rb-root"), "매뉴얼 본문(rb-root)이 첫 HTML에 들어 있습니다");
 
   const heads = readChapterHeads(await readChapterSource());
   const sentinel = heads.find((head) => head.id === "1")?.title;
   assert.ok(sentinel, "1장 제목을 읽지 못했습니다");
   assert.ok(!html.includes(sentinel), "1장 본문이 첫 HTML에 들어 있습니다");
+  const startTitle = heads.find((head) => head.id === "S")?.title;
+  assert.ok(startTitle && !html.includes(startTitle), "시작하기 본문이 첫 HTML에 들어 있습니다");
 
   const assetsDir = new URL("../dist/client/assets/", import.meta.url);
   const referenced = new Set([...html.matchAll(/(?:src|href)=["']\/assets\/([^"']+\.js)["']/g)].map((match) => match[1]));
   assert.ok(referenced.size >= 3, "첫 HTML이 참조하는 JS 청크를 찾지 못했습니다");
   for (const name of referenced) {
     const code = await readFile(new URL(name, assetsDir), "utf8");
-    assert.ok(!code.includes(sentinel), `첫 화면 청크 ${name}에 룰북 본문이 섞여 있습니다`);
+    assert.ok(!code.includes(sentinel), `첫 화면 청크 ${name}에 매뉴얼 본문이 섞여 있습니다`);
   }
   const lazy = [];
   for (const name of (await readdir(assetsDir)).filter((file) => file.endsWith(".js") && !referenced.has(file))) {
     if ((await readFile(new URL(name, assetsDir), "utf8")).includes(sentinel)) lazy.push(name);
   }
-  assert.equal(lazy.length, 1, `룰북 본문은 별도 청크 하나에만 있어야 합니다(찾은 청크: ${lazy.join(", ") || "없음"})`);
+  assert.equal(lazy.length, 1, `매뉴얼 본문은 별도 청크 하나에만 있어야 합니다(찾은 청크: ${lazy.join(", ") || "없음"})`);
   assert.match(lazy[0], /^Rulebook-/);
 });

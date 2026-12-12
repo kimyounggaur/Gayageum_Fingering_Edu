@@ -386,7 +386,7 @@ const helpTabs: FigureDef = {
   h: 330,
   title: "도움말의 세 탭",
   alt: "머리글 오른쪽 끝의 물음표 단추를 누르면 도움말 시트가 열립니다. 시트에는 사용법, 설정, 출처 세 탭이 있고 사용법에는 네 단계 안내와 키보드 안내가, 설정에는 표기·구음·요성·햅틱·음량이, 출처에는 자료 출처와 한계 안내가 있습니다.",
-  caption: "머리글 맨 오른쪽 ‘?’를 누르면 열려요. 룰북이 그림으로 자세히 알려 준다면, 도움말은 한 화면짜리 요약이에요.",
+  caption: "머리글 맨 오른쪽 ‘?’를 누르면 열려요. 매뉴얼이 그림으로 자세히 알려 준다면, 도움말은 한 화면짜리 요약이에요.",
   draw: () => {
     const tabs = [
       { name: "사용법", lines: ["① 숫자 버튼을 누르세요", "② 아래는 낮은 음, 위는 높은 음", "③ 길게 누르면 자세히 볼 수 있어요", "④ 요성을 켜 보세요 · 키보드 안내"] },
@@ -395,13 +395,14 @@ const helpTabs: FigureDef = {
     ];
     return (
       <g>
-        <rect x={172} y={9} width={166} height={42} rx={9} fill={PAPER} stroke={C.grid} />
-        <g transform="translate(172 8)">
-          <Crop x={0} y={0} w={166} h={44} vx={224} vy={4} vw={166} vh={44}>
+        <rect x={152} y={9} width={186} height={42} rx={9} fill={PAPER} />
+        <g transform="translate(152 8)">
+          <Crop x={0} y={0} w={186} h={44} vx={204} vy={4} vw={186} vh={44}>
             <MHeader book bookLabel line={false} />
           </Crop>
         </g>
-        <circle cx={172 + (358 - 224) + 0} cy={30} r={17} fill="none" stroke={C.red} strokeWidth={2.2} />
+        <rect x={152} y={9} width={186} height={42} rx={9} fill="none" stroke={C.grid} />
+        <circle cx={152 + (358 - 204)} cy={30} r={17} fill="none" stroke={C.red} strokeWidth={2.2} />
         <T x={14} y={26} size={11.5} weight={850}>
           머리글 맨 오른쪽 ‘?’
         </T>
@@ -440,15 +441,15 @@ const muteHaptic: FigureDef = {
   draw: () => {
     const col = (x: number, muted: boolean, label: string, sub: string) => (
       <g>
-        <rect x={x} y={34} width={160} height={56} rx={10} fill={PAPER} stroke={C.grid} />
-        <Crop x={x + 2} y={36} w={156} h={52} vx={222} vy={0} vw={168} vh={52}>
+        <rect x={x} y={34} width={164} height={56} rx={10} fill={PAPER} stroke={C.grid} />
+        <Crop x={x + 2} y={36} w={160} h={52} vx={204} vy={0} vw={186} vh={52}>
           <MHeader book bookLabel muted={muted} line={false} />
         </Crop>
-        <circle cx={x + 2 + ((302 + 10 - 222) * 156) / 168} cy={62} r={18} fill="none" stroke={C.red} strokeWidth={2.2} />
-        <T x={x + 80} y={112} size={12} tone={muted ? "red" : "green"} weight={850} anchor="middle">
+        <circle cx={x + 2 + ((302 + 10 - 204) * 160) / 186} cy={62} r={18} fill="none" stroke={C.red} strokeWidth={2.2} />
+        <T x={x + 82} y={112} size={12} tone={muted ? "red" : "green"} weight={850} anchor="middle">
           {label}
         </T>
-        <T x={x + 80} y={128} size={10} tone="mute" weight={600} anchor="middle">
+        <T x={x + 82} y={128} size={10} tone="mute" weight={600} anchor="middle">
           {sub}
         </T>
       </g>
@@ -459,7 +460,7 @@ const muteHaptic: FigureDef = {
           소리 — 머리글의 음표 단추
         </T>
         {col(12, false, "♪ 소리 켜짐", "누르면 음소거")}
-        {col(188, true, "♩ 음소거", "다시 누르면 소리가 나요")}
+        {col(184, true, "♩ 음소거", "다시 누르면 소리가 나요")}
         <T x={14} y={158} size={10} tone="mute" weight={500}>
           음소거는 저장되지 않아요. 앱을 새로 열면 소리가 켜져 있어요.
         </T>
@@ -468,7 +469,7 @@ const muteHaptic: FigureDef = {
         </T>
         <Panel x={12} y={198} w={336} h={50} r={8} fill={PAPER} stroke={C.grid} />
         <Crop x={14} y={201} w={140} h={44} vx={4} vy={0} vw={140} vh={44}>
-          <MQuick y={0} haptic />
+          <MQuick y={0} haptic line={false} />
         </Crop>
         <T x={166} y={218} size={10.5} weight={800}>
           켜짐: 건반을 누를 때,

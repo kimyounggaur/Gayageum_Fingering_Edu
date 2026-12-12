@@ -4,8 +4,8 @@ import { useEffect, useState, type ComponentType } from "react";
 import type { RulebookProps } from "./rulebook/Rulebook";
 
 /**
- * 룰북은 삽화 59장과 본문을 포함해 작지 않다. 앱을 여는 데 필요 없으므로 메인 번들에 넣지 않고
- * 별도 청크로 나눈다. 이 파일만 메인 번들에 들어가며, 룰북 본문은 열 때(또는 한가할 때) 불러온다.
+ * 온라인 매뉴얼(코드 이름: rulebook)은 삽화 수십 장과 본문을 포함해 작지 않다. 앱을 여는 데 필요 없으므로
+ * 메인 번들에 넣지 않고 별도 청크로 나눈다. 이 파일만 메인 번들에 들어가며, 매뉴얼 본문은 열 때(또는 한가할 때) 불러온다.
  * 시트 껍데기(제목·닫기 단추)는 GayageumApp이 즉시 그리므로 불러오는 동안에도 닫을 수 있다.
  */
 let loading: Promise<ComponentType<RulebookProps>> | null = null;
@@ -48,10 +48,10 @@ export function RulebookBody({ initialChapter }: RulebookProps) {
   return (
     <div className="rb-loading" role="status">
       {state.status === "loading" ? (
-        <p>룰북을 불러오는 중…</p>
+        <p>온라인 매뉴얼을 불러오는 중…</p>
       ) : (
         <>
-          <p>룰북을 불러오지 못했어요. 인터넷에 연결된 상태에서 한 번 더 열어 보세요.</p>
+          <p>온라인 매뉴얼을 불러오지 못했어요. 인터넷에 연결된 상태에서 한 번 더 열어 보세요.</p>
           <button
             type="button"
             className="text-link"
