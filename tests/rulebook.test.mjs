@@ -250,7 +250,27 @@ test("서비스 워커: 온라인 매뉴얼을 넣으면서 캐시 이름을 올
   const sw = await readFile(new URL("../public/sw.js", import.meta.url), "utf8");
   const match = sw.match(/const CACHE = `\$\{CACHE_PREFIX\}(\d{8})-(\d+)`;/);
   assert.ok(match, "sw.js의 CACHE 이름 형식을 읽지 못했습니다");
-  assert.ok(Number(match[1]) >= 20261213, `캐시 이름이 ${match[1]}-${match[2]} 입니다. 온라인 매뉴얼 배포 이후 날짜로 올려야 새 셸이 설치됩니다`);
+  assert.ok(Number(match[1]) >= 20261216, `캐시 이름이 ${match[1]}-${match[2]} 입니다. 매뉴얼 본문 사전 저장 배포 이후 날짜로 올려야 새 셸이 설치됩니다`);
+});
+
+test("서비스 워커: 설치 때 앱 본체 청크에서 매뉴얼 본문 청크 참조를 찾아 저장한다", async () => {
+  const sw = await readFile(new URL("../public/sw.js", import.meta.url), "utf8");
+  const rule = sw.match(/const LAZY_CHUNK = \/(.+)\/g;/);
+  assert.ok(rule, "sw.js에 LAZY_CHUNK 규칙이 없습니다");
+  const lazyChunk = new RegExp(rule[1], "g");
+  assert.match(sw, /lazy\.add\(/, "설치 때 찾은 매뉴얼 청크를 저장 목록에 넣어야 합니다");
+  const assetsDir = new URL("../dist/client/assets/", import.meta.url);
+  let files;
+  try {
+    files = await readdir(assetsDir);
+  } catch {
+    return; // 빌드 결과가 없으면 빌드 결과 테스트에서 확인한다
+  }
+  const app = files.find((file) => /^GayageumApp-.*\.js$/.test(file));
+  assert.ok(app, "앱 본체 청크(GayageumApp-*.js)를 찾지 못했습니다");
+  const refs = [...(await readFile(new URL(app, assetsDir), "utf8")).matchAll(lazyChunk)].map((match) => match[1]);
+  assert.ok(refs.length >= 1, "앱 본체 청크에 매뉴얼 청크 참조가 없어 서비스 워커가 찾을 수 없습니다");
+  for (const name of refs) assert.ok(files.includes(name), `참조한 매뉴얼 청크 ${name}이 빌드 결과에 없습니다`);
 });
 
 test("빌드 결과: 서버 렌더 HTML엔 단추만 있고 매뉴얼 본문은 별도 청크로 분리된다", async () => {
