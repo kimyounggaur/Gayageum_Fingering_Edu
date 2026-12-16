@@ -1,11 +1,13 @@
 const CACHE_PREFIX = "gayageum-v";
-const CACHE = `${CACHE_PREFIX}20261213-1`;
+const CACHE = `${CACHE_PREFIX}20261216-1`;
 const PRECACHE = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png"];
 // 3D 손 모델(약 2.2 MB)은 셸 설치를 막지 않도록 실패해도 무시하는 선택 캐시로 둔다.
-// 3D 손용 three.js 청크와 온라인 매뉴얼 본문 청크(Rulebook-*.js)는 파일명이 해시라 HTML에 없으므로,
-// 서비스 워커가 페이지를 제어하는 방문부터 fetch 핸들러가 저장한다. 매뉴얼은 앱이 한가할 때
-// 미리 받아 오므로 두 번째 방문부터 오프라인에서도 열린다.
+// 3D 손용 three.js 청크는 서비스 워커가 페이지를 제어하는 방문부터 fetch 핸들러가 저장한다.
 const OPTIONAL_PRECACHE = ["/models/gayageum_hands_web.glb"];
+// 온라인 매뉴얼 본문 청크(Rulebook-<해시>.js)는 HTML에 나오지 않는다. 앱 본체 청크가
+// import("./Rulebook-….js")로 부르므로, 설치 때 앱 본체 청크를 읽어 이 참조를 찾아 함께 저장한다.
+// 그래서 첫 방문 직후에도 오프라인에서 매뉴얼이 열린다.
+const LAZY_CHUNK = /\.\/(Rulebook-[\w-]+\.js)/g;
 
 async function installOfflineShell() {
   const cache = await caches.open(CACHE);
@@ -22,13 +24,34 @@ async function installOfflineShell() {
     const url = new URL(match[1], self.location.origin);
     if (url.origin === self.location.origin && url.pathname !== "/") assets.add(url.pathname + url.search);
   }
+
+  const lazy = new Set();
   await Promise.all(
     [...assets, ...OPTIONAL_PRECACHE].map(async (path) => {
       try {
         const asset = await fetch(path);
-        if (asset.ok) await cache.put(path, asset);
+        if (!asset.ok) return;
+        if (path.endsWith(".js")) {
+          const text = await asset.clone().text();
+          for (const match of text.matchAll(LAZY_CHUNK)) {
+            lazy.add(new URL(match[1], new URL(path, self.location.origin)).pathname);
+          }
+        }
+        await cache.put(path, asset);
       } catch {
         // 선택 청크 하나의 실패가 핵심 셸 설치를 막지 않게 한다.
+      }
+    }),
+  );
+
+  // 매뉴얼 본문 청크. 실패해도 앱은 그대로 쓸 수 있고, 매뉴얼은 다음 기회에 다시 받는다.
+  await Promise.all(
+    [...lazy].map(async (path) => {
+      try {
+        const asset = await fetch(path);
+        if (asset.ok) await cache.put(path, asset);
+      } catch {
+        // 네트워크가 끊긴 설치라면 다음 방문의 한가할 때 받기가 다시 시도한다.
       }
     }),
   );
