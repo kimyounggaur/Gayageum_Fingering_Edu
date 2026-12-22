@@ -8,6 +8,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   FINGER_COLOR,
@@ -18,8 +19,10 @@ import {
   STRING_DATA,
   type StringDatum,
 } from "../data";
+import { CloseupPanel, type CloseupLabelSink } from "./CloseupPanel";
+import { CLOSEUP_STACK_QUERY, readChoice } from "./closeupView";
 import { InstrumentLabels, InstrumentStage } from "./InstrumentStage";
-import type { Hands3D } from "./hands3d";
+import type { CloseupStatus, Hands3D } from "./hands3d";
 import { createGayageumRuntime, type ScaleConfig } from "./runtime";
 import { prefetchRulebook, RulebookBody } from "./RulebookLoader";
 
@@ -80,6 +83,14 @@ function safeWrite(key: string, value: unknown) {
     // 학습 기능은 저장소 사용이 막혀도 그대로 동작한다.
   }
 }
+
+function subscribeRoom(notify: () => void) {
+  const query = window.matchMedia(CLOSEUP_STACK_QUERY);
+  query.addEventListener("change", notify);
+  return () => query.removeEventListener("change", notify);
+}
+
+const hasRoom = () => window.matchMedia(CLOSEUP_STACK_QUERY).matches;
 
 function BottomSheet({ title, onClose, children, wide = false, book = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; book?: boolean }) {
   const startY = useRef<number | null>(null);
@@ -148,6 +159,12 @@ export function GayageumApp() {
   const [scaleRun, setScaleRun] = useState<{ current: number; total: number; bpm: number } | null>(null);
   const [cameraString, setCameraString] = useState<number | null>(null);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [closeup, setCloseup] = useState(() => readChoice(null));
+  const [closeupStatus, setCloseupStatus] = useState<CloseupStatus | null>(null);
+  const [handsReady, setHandsReady] = useState(false);
+  const roomForCloseup = useSyncExternalStore(subscribeRoom, hasRoom, () => false);
+  // 고르지 않았는데 준비에 실패하면 빈 창을 남기지 않는다. 직접 열면 안내 글이 보인다.
+  const closeupOpen = settingsReady && handsReady && (closeup.open ?? (roomForCloseup && closeupStatus !== "failed"));
 
   const settingsRef = useRef(settings);
   const mutedRef = useRef(muted);
@@ -158,6 +175,9 @@ export function GayageumApp() {
   const statusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const decayMeterRef = useRef<HTMLDivElement>(null);
   const keypadRef = useRef<HTMLDivElement>(null);
+  const handsRef = useRef<Hands3D | null>(null);
+  const closeupLabels = useRef<CloseupLabelSink | null>(null);
+  const closeupFocus = useRef<string | null>(null);
 
   useEffect(() => {
     settingsRef.current = settings;
@@ -174,6 +194,7 @@ export function GayageumApp() {
   useEffect(() => {
     const hydrationTimer = window.setTimeout(() => {
       setSettings(safeRead("gayageum.settings.v1", DEFAULT_SETTINGS));
+      setCloseup(readChoice(safeRead<unknown>("gayageum.closeup.v1", null)));
       setBadge(safeRead("gayageum.badge.v1", false));
       if (!safeRead("gayageum.onboard.v1", false)) setOnboarding(1);
       setSettingsReady(true);
@@ -250,14 +271,21 @@ export function GayageumApp() {
     const handsCanvas = document.getElementById("hands3d") as HTMLCanvasElement | null;
     const stageHost = handsCanvas?.parentElement ?? null;
     const params = new URLSearchParams(window.location.search);
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
     if (handsCanvas && stageHost && params.get("hands") !== "2d") {
       import("./hands3d")
         .then(({ createHands3D }) =>
           createHands3D({
             canvas: handsCanvas,
+            stage: document.getElementById("stage"),
+            closeupHost: () => document.getElementById("closeup"),
+            detailUrl: saveData ? null : undefined,
+            adaptive: params.get("debug") !== "hands",
             onContextChange(available) {
               stageHost.dataset.hands = available ? "3d" : "2d";
+              setHandsReady(available);
             },
+            onCloseupStatus: setCloseupStatus,
           }),
         )
         .then((created) => {
@@ -266,8 +294,11 @@ export function GayageumApp() {
             return;
           }
           hands = created;
+          handsRef.current = created;
+          created.setCloseupLabelSink((points) => closeupLabels.current?.(points));
           runtime.attachHands(created);
           stageHost.dataset.hands = "3d";
+          setHandsReady(true);
           if (params.get("debug") === "hands") {
             (window as unknown as { __gayageumHands?: unknown }).__gayageumHands = { hands: created, runtime };
           }
@@ -287,6 +318,7 @@ export function GayageumApp() {
       runtime.attachHands(null);
       hands?.dispose();
       hands = null;
+      handsRef.current = null;
       if (stageHost) stageHost.dataset.hands = "2d";
       runtime.dispose();
       runtimeRef.current = null;
@@ -296,6 +328,19 @@ export function GayageumApp() {
   useEffect(() => {
     runtimeRef.current?.setMaster();
   }, [muted, settings.volume]);
+
+  useEffect(() => {
+    if (settingsReady) safeWrite("gayageum.closeup.v1", closeup);
+  }, [closeup, settingsReady]);
+
+  // 창이 화면에 놓인 뒤에 3D 쪽에 알린다(그릴 자리를 이때 잰다). 무대 폭이 바뀌면 카메라도 다시 맞춘다.
+  useEffect(() => {
+    if (!handsReady) return;
+    handsRef.current?.setCloseup({ open: closeupOpen, side: closeup.side, angle: closeup.angle });
+    runtimeRef.current?.layoutChanged();
+    if (closeupFocus.current) document.getElementById(closeupFocus.current)?.focus({ preventScroll: true });
+    closeupFocus.current = null;
+  }, [closeupOpen, closeup.side, closeup.angle, handsReady]);
 
   useEffect(() => {
     if (!toast) return;
@@ -452,6 +497,12 @@ export function GayageumApp() {
     setSheet(null);
   };
 
+  // 열고 닫으면 누른 단추가 사라지므로, 초점을 짝이 되는 단추로 옮긴다.
+  const toggleCloseup = (open: boolean) => {
+    closeupFocus.current = open ? "closeup-close" : "closeup-open";
+    setCloseup((current) => ({ ...current, open }));
+  };
+
   const minimapPointer = (event: ReactPointerEvent<HTMLButtonElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const n = Math.max(1, Math.min(12, Math.round(((event.clientY - rect.top) / rect.height) * 11) + 1));
@@ -495,13 +546,38 @@ export function GayageumApp() {
             </svg>
             <span className="minimap-caption">높은 음</span>
           </button>
-          <div className="stage-canvas">
+          <div className="stage-canvas" data-closeup={closeupOpen ? "open" : "closed"}>
             <InstrumentStage />
             <canvas id="hands3d" className="hands3d" aria-hidden="true" />
             <InstrumentLabels />
             <div className="stage-hint" aria-hidden="true">
               <span>왼손 · 시김새</span><span>오른손 · 뜯기</span>
             </div>
+            {closeupOpen ? (
+              <CloseupPanel
+                side={closeup.side}
+                angle={closeup.angle}
+                status={closeupStatus}
+                active={active}
+                yoseongOn={settings.yoseongOn}
+                sinkRef={closeupLabels}
+                onClose={() => toggleCloseup(false)}
+                onSide={(side) => setCloseup((current) => ({ ...current, side }))}
+                onAngle={(angle) => setCloseup((current) => ({ ...current, angle }))}
+                onYoseong={() => updateSetting("yoseongOn", true)}
+                onTurn={(yaw, pitch) => handsRef.current?.turnCloseup(yaw, pitch)}
+                onResetTurn={() => handsRef.current?.resetCloseupTurn()}
+              />
+            ) : (
+              <button type="button" id="closeup-open" className="closeup-open" onClick={() => toggleCloseup(true)} aria-label="근접 보기 열기">
+                <span className="closeup-pill" aria-hidden="true">
+                  <svg viewBox="0 0 18 18" width="15" height="15" focusable="false">
+                    <path d="M7.8 13.1a5.3 5.3 0 1 0 0-10.6 5.3 5.3 0 0 0 0 10.6zM11.7 11.7l3.8 3.8M7.8 5.6v4.4M5.6 7.8H10" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                  </svg>
+                  근접 보기
+                </span>
+              </button>
+            )}
           </div>
         </section>
 
@@ -661,6 +737,7 @@ export function GayageumApp() {
                 <li><b>아래는 낮은 음, 위는 높은 음입니다.</b><span>버튼 왼쪽 색은 담당 손가락을 뜻합니다.</span></li>
                 <li><b>길게 누르면 자세히 볼 수 있어요.</b><span>구음, 실음, 기보음과 같은 계이름 현을 확인합니다.</span></li>
                 <li><b>요성을 켜 보세요.</b><span>왼손으로 줄을 눌러 음을 흔드는 시김새를 보고 들을 수 있습니다.</span></li>
+                <li><b>근접 보기로 손끝을 크게 보세요.</b><span>무대의 근접 보기 단추로 엽니다. 관객·엄지·연주자 쪽에서 볼 수 있습니다.</span></li>
               </ol>
               <div className="shortcut-card"><b>키보드</b><span>1–9 · 0=10현 · −=11현 · = =12현 · ← → 이동</span></div>
               <p className="notice-card">{FINGER_DISCLAIMER}</p>

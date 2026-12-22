@@ -72,7 +72,7 @@ const contrast = (a, b) => {
 
 test("삽화 정의: id가 겹치지 않고 모두 제목·대체 텍스트·설명을 가진다", async () => {
   const { defs } = await readFigureDefs();
-  assert.ok(defs.length >= 85, `삽화가 ${defs.length}개뿐입니다(85개 이상을 유지합니다)`);
+  assert.ok(defs.length >= 90, `삽화가 ${defs.length}개뿐입니다(90개 이상을 유지합니다)`);
   const ids = defs.map((def) => def.id);
   assert.equal(new Set(ids).size, ids.length, `겹치는 삽화 id: ${ids.filter((id, index) => ids.indexOf(id) !== index).join(", ")}`);
   for (const def of defs) {
@@ -154,11 +154,13 @@ test("목차 묶음: 모든 장의 part가 PARTS에 있고, 처음 → 1부 → 
   for (const part of defined) assert.ok(used.includes(part), `${part}번 묶음에 속한 장이 하나도 없습니다`);
 });
 
-test("새로 늘린 장(시작하기·17·18·부록 C)에는 약속한 삽화가 들어 있다", async () => {
+test("새로 늘린 곳(시작하기·근접 보기·17·18·부록 C)에는 약속한 삽화가 들어 있다", async () => {
   const source = await readChapterSource();
   const bodies = Object.fromEntries(source.split(/\n\s{4}id:\s*"/).slice(1).map((body) => [body.slice(0, body.indexOf('"')), body]));
   const expected = {
     S: ["what-is-app", "first-run", "quick-start", "reading-paths", "manual-ui"],
+    8: ["closeup-window", "closeup-angles", "closeup-layouts"],
+    15: ["closeup-left"],
     17: ["class-prep", "class-screen", "lesson-flow", "sol-game", "practice-week"],
     18: ["faq-badge", "trouble-hand-2d", "trouble-update", "trouble-keys", "trouble-haptic", "trouble-scale-stop"],
     C: ["quick-card", "ref-strings"],
@@ -250,7 +252,7 @@ test("서비스 워커: 온라인 매뉴얼을 넣으면서 캐시 이름을 올
   const sw = await readFile(new URL("../public/sw.js", import.meta.url), "utf8");
   const match = sw.match(/const CACHE = `\$\{CACHE_PREFIX\}(\d{8})-(\d+)`;/);
   assert.ok(match, "sw.js의 CACHE 이름 형식을 읽지 못했습니다");
-  assert.ok(Number(match[1]) >= 20261216, `캐시 이름이 ${match[1]}-${match[2]} 입니다. 매뉴얼 본문 사전 저장 배포 이후 날짜로 올려야 새 셸이 설치됩니다`);
+  assert.ok(Number(match[1]) >= 20261222, `캐시 이름이 ${match[1]}-${match[2]} 입니다. 근접 보기를 넣은 날짜 이후로 올려야 새 셸이 설치됩니다`);
 });
 
 test("서비스 워커: 설치 때 앱 본체 청크에서 매뉴얼 본문 청크 참조를 찾아 저장한다", async () => {

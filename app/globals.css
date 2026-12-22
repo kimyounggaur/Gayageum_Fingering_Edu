@@ -226,6 +226,9 @@ input:focus-visible {
 .stage-canvas {
   position: relative;
   display: grid;
+  /* 칸 크기를 못박는다. auto로 두면 넓고 낮은 화면에서 SVG가 제 비율대로 칸보다 커져,
+     아래쪽이 잘리고 칸 크기에 맞춘 3D 손이 줄과 어긋난다. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-height: 0;
   flex: 1;
   place-items: center;
@@ -1182,6 +1185,232 @@ input:focus-visible {
   .finger-chip i,
   .finger-legend i,
   .onboard-fingers i { border-width: 2px; }
+}
+
+/* ───────── 근접 보기 ─────────
+   여는 단추와 창은 3D 손을 쓸 수 있을 때만 보인다. 창은 화면 모양에 따라 세 가지로 놓인다.
+   ① 덮기(기본): 자리가 좁은 화면. 무대 자리를 근접 창이 차지한다.
+   ② 아래: 악기 위아래가 비는 세로 화면(closeupView.ts의 CLOSEUP_STACK_QUERY와 같은 조건).
+   ③ 옆: 폭이 넉넉한 가로 화면. */
+
+.closeup-open,
+.closeup {
+  display: none;
+}
+
+.stage-canvas[data-hands="3d"] .closeup-open {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  width: max-content;
+  min-width: 44px;
+  height: 44px;
+  margin: 0 auto;
+  padding: 0 8px;
+  place-items: center;
+  background: transparent;
+}
+
+.closeup-pill {
+  display: inline-flex;
+  height: 30px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 12px 0 9px;
+  border: 1px solid #d9b3a8;
+  border-radius: 15px;
+  background: #fbf3ee;
+  color: var(--red);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.closeup-open:hover .closeup-pill {
+  background: #f6e6dd;
+}
+
+.stage-canvas[data-hands="3d"] .closeup {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  grid-area: 1 / 1;
+  overflow: hidden;
+  background: #e6d8bd;
+}
+
+/* 준비가 끝나면 아래에 깔린 캔버스가 비친다. */
+.stage-canvas[data-hands="3d"] .closeup[data-status="ready"] {
+  background: transparent;
+}
+
+.stage-canvas[data-hands="3d"][data-closeup="open"] > svg,
+.stage-canvas[data-hands="3d"][data-closeup="open"] .stage-hint {
+  display: none;
+}
+
+.cu-view {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.cu-view:active { cursor: grabbing; }
+
+.cu-view:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+
+.cu-label {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px 4px 7px;
+  border-radius: 999px;
+  background: rgb(251 246 235 / 92%);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.cu-label[hidden] { display: none; }
+
+.cu-label i {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: var(--finger);
+}
+
+.cu-label.main {
+  background: #fffaf0;
+  box-shadow: 0 0 0 2px var(--finger);
+  font-weight: 850;
+}
+
+.cu-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  margin: 0;
+  place-items: center;
+  color: #5d4d37;
+  font-size: 12.5px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.cu-button,
+.cu-hands {
+  position: absolute;
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  border: 1px solid rgb(169 143 95 / 55%);
+  border-radius: 16px;
+  background: rgb(251 246 235 / 95%);
+}
+
+.cu-button {
+  gap: 5px;
+  padding: 0 11px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+/* 보이는 크기는 작게 두고 누를 수 있는 넓이만 44 px로 넓힌다. */
+.cu-button::after,
+.cu-hands button::after {
+  position: absolute;
+  inset: -7px 0;
+  content: "";
+}
+
+.cu-close { top: 8px; left: 8px; }
+.cu-close i { color: var(--red); font-size: 17px; font-style: normal; line-height: 1; }
+.cu-angle { right: 8px; bottom: 8px; }
+.cu-angle svg { color: var(--red); }
+.cu-yoseong { bottom: 8px; left: 8px; border-color: #d9b3a8; color: var(--red); }
+
+.cu-hands {
+  top: 8px;
+  right: 8px;
+  padding: 2px;
+}
+
+.cu-hands button {
+  position: relative;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.cu-hands button.selected {
+  background: var(--red);
+  color: white;
+}
+
+@media (orientation: portrait) and (min-height: 750px) {
+  .stage-canvas[data-hands="3d"][data-closeup="open"] {
+    grid-template-rows: clamp(150px, 47vw, 292px) minmax(0, 1fr);
+    background: var(--page);
+  }
+  .stage-canvas[data-hands="3d"][data-closeup="open"] > svg { display: block; }
+  .stage-canvas[data-hands="3d"][data-closeup="open"] > .hands3d { grid-area: 1 / 1 / -1 / -1; }
+  .stage-canvas[data-hands="3d"] .closeup {
+    width: calc(100% - 24px);
+    height: calc(100% - 14px);
+    margin: 2px 12px 12px;
+    grid-area: 2 / 1;
+  }
+}
+
+/* 폭 620 px부터는 앱이 520 px 기둥으로 놓인다(위 세로 태블릿 규칙). */
+@media (min-width: 620px) and (orientation: portrait) and (min-height: 750px) {
+  .stage-canvas[data-hands="3d"][data-closeup="open"] { grid-template-rows: 250px minmax(0, 1fr); }
+}
+
+@media (orientation: landscape) and (min-width: 800px) {
+  .stage-canvas[data-hands="3d"][data-closeup="open"] {
+    grid-template-columns: minmax(0, 1fr) clamp(236px, 36%, 640px);
+    background: var(--page);
+  }
+  .stage-canvas[data-hands="3d"][data-closeup="open"] > svg { display: block; }
+  .stage-canvas[data-hands="3d"][data-closeup="open"] > .hands3d { grid-area: 1 / 1 / -1 / -1; }
+  .stage-canvas[data-hands="3d"] .closeup {
+    width: calc(100% - 14px);
+    height: calc(100% - 20px);
+    margin: 10px 12px 10px 2px;
+    grid-area: 1 / 2;
+  }
+}
+
+/* 악기와 나란히 놓일 때만 테두리를 두른다. 바깥 그림자는 네모난 캔버스의 모서리를 무대색으로 가려 둥글게 보이게 한다. */
+@media (orientation: portrait) and (min-height: 750px), (orientation: landscape) and (min-width: 800px) {
+  .stage-canvas[data-hands="3d"] .closeup {
+    border-radius: 14px;
+    box-shadow: 0 0 0 1px var(--grid-dk), 0 0 0 9px var(--page);
+  }
 }
 
 /* ───────── 온라인 매뉴얼: 머리줄 단추 ───────── */

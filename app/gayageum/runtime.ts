@@ -53,6 +53,8 @@ export type GayageumRuntime = Readonly<{
   visibilityHidden: () => void;
   /** 3D 손 레이어를 연결(null이면 SVG 손만 쓴다). 소유권은 호출한 쪽에 있다. */
   attachHands: (hands: Hands3D | null) => void;
+  /** 창 크기는 그대로인데 무대 칸의 크기가 바뀌었을 때(근접 창 여닫기) 카메라를 새 폭에 맞춘다. */
+  layoutChanged: () => void;
   dispose: () => void;
 }>;
 
@@ -210,7 +212,7 @@ export function createGayageumRuntime(
 ): GayageumRuntime {
   if (typeof window === "undefined" || typeof document === "undefined") {
     const noop = () => undefined;
-    return { play: noop, focusCamera: noop, startScale: noop, stopScale: noop, setMaster: noop, visibilityHidden: noop, attachHands: noop, dispose: noop };
+    return { play: noop, focusCamera: noop, startScale: noop, stopScale: noop, setMaster: noop, visibilityHidden: noop, attachHands: noop, layoutChanged: noop, dispose: noop };
   }
 
   const hostWindow = window;
@@ -385,11 +387,13 @@ export function createGayageumRuntime(
   function setHighlight(n: number, on: boolean): void {
     if (!refsReady) refreshRefs();
     refs.stringGroups[n - 1]?.classList.toggle("on", on);
+    hands?.setStringOn(n, on);
   }
 
   function restoreString(n: number): void {
     const datum = stringByNumber(n);
     refs.strings[n - 1]?.setAttribute("d", straightPath(datum));
+    hands?.setString(n, 0);
     setHighlight(n, false);
   }
 
@@ -575,6 +579,7 @@ export function createGayageumRuntime(
         "d",
         `M ${X0} ${format(datum.y)} Q ${XC} ${format(datum.y + amplitude)} ${X_HYP} ${format(datum.y)}`,
       );
+      hands?.setString(n, amplitude);
     }
 
     for (const [n, expiresAt] of Array.from(reducedFlashes.entries())) {
@@ -1219,6 +1224,7 @@ export function createGayageumRuntime(
     hands.setRoot("right", rightRoot);
     hands.setRoot("left", leftRoot);
     hands.holdLeft(lastLeftOn);
+    refs.stringGroups.forEach((group, index) => next?.setStringOn(index + 1, group?.classList.contains("on") ?? false));
     requestFrame();
   }
 
@@ -1246,6 +1252,7 @@ export function createGayageumRuntime(
     setMaster: applyMaster,
     visibilityHidden,
     attachHands,
+    layoutChanged: onResize,
     dispose,
   };
 }

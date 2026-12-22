@@ -87,13 +87,14 @@ const volumeTwoKnobs: FigureDef = {
 
 const savedOrNot: FigureDef = {
   id: "saved-or-not",
-  h: 308,
+  h: 340,
   title: "저장되는 것과 저장되지 않는 것",
-  alt: "앱을 닫았다가 다시 열었을 때 남는 것과 처음으로 돌아가는 것을 비교한 표입니다. 저장되는 것은 설정 다섯 가지(계이름 표기, 구음 표시, 요성, 햅틱, 음량), 얻은 十二 배지, 처음 안내를 끝까지 본 기록, 설치 안내를 닫은 기록입니다. 저장되지 않는 것은 음소거, 열두 줄을 몇 줄 눌렀는지의 진행 수, 음계 시연 설정, 카메라 위치, 매뉴얼에서 읽던 장입니다. 로그인은 없고 저장된 내용은 이 기기 안에만 있습니다.",
+  alt: "앱을 닫았다가 다시 열었을 때 남는 것과 처음으로 돌아가는 것을 비교한 표입니다. 저장되는 것은 설정 다섯 가지(계이름 표기, 구음 표시, 요성, 햅틱, 음량), 근접 보기를 열어 두었는지와 고른 손·방향, 얻은 十二 배지, 처음 안내를 끝까지 본 기록, 설치 안내를 닫은 기록입니다. 저장되지 않는 것은 음소거, 열두 줄을 몇 줄 눌렀는지의 진행 수, 음계 시연 설정, 카메라 위치, 매뉴얼에서 읽던 장입니다. 로그인은 없고 저장된 내용은 이 기기 안에만 있습니다.",
   caption: "저장은 이 기기·이 브라우저 안에서만 이뤄져요. 로그인이나 계정이 없어서 다른 기기로 옮겨 가지는 않아요.",
   draw: () => {
     const saved = [
       ["설정 다섯 가지", "계이름 표기·구음·요성·햅틱·음량"],
+      ["근접 보기", "열어 두었는지·고른 손·방향"],
       ["十二 배지", "한 번 얻으면 계속 남아요"],
       ["처음 안내", "‘알겠어요’까지 누른 것"],
       ["설치 안내", "×로 닫은 것"],
@@ -134,8 +135,8 @@ const savedOrNot: FigureDef = {
       <g>
         {col(10, "저장돼요", "green", saved)}
         {col(184, "저장되지 않아요", "red", gone)}
-        <rect x={10} y={250} width={166} height={50} rx={10} fill={C.lb} />
-        <Lines x={20} cy={275} lines={["로그인·계정은 없어요.", "저장은 이 기기 안에서만 해요."]} size={9.6} tone="onLb" weight={750} lh={1.4} />
+        <rect x={10} y={300} width={340} height={32} rx={10} fill={C.lb} />
+        <Lines x={180} cy={316} lines={["로그인·계정은 없어요. 저장은 이 기기 안에서만 해요."]} size={10} tone="onLb" weight={750} anchor="middle" />
       </g>
     );
   },
@@ -187,9 +188,9 @@ const screenReaderLines: FigureDef = {
 
 const tabOrder: FigureDef = {
   id: "tab-order",
-  h: 372,
+  h: 402,
   title: "Tab 키로 옮겨 다니는 순서",
-  alt: "키보드의 Tab 키를 누를 때 포커스가 움직이는 순서입니다. 1 매뉴얼 단추, 2 음소거 단추, 3 도움말 단추, 4 미니맵, 5 손가락 칩(줄을 누른 뒤에만 있음), 6 요성, 7 햅틱, 8 음계 단추 다음에 건반이 9부터 20까지 이어집니다. 건반의 Tab 순서는 화면 위쪽 줄의 7현에서 12현, 그다음 아래쪽 줄의 1현에서 6현입니다. 건반에 포커스가 있을 때 왼쪽·오른쪽 화살표 키는 번호 순서로 한 줄씩 옮기고 1현과 12현에서 멈춥니다.",
+  alt: "키보드의 Tab 키를 누를 때 포커스가 움직이는 순서입니다. 1 매뉴얼 단추, 2 음소거 단추, 3 도움말 단추, 4 미니맵, 5 근접 보기(창이 열려 있으면 창 안의 단추들), 6 손가락 칩(줄을 누른 뒤에만 있음), 7 요성, 8 햅틱, 9 음계 단추 다음에 건반이 10부터 21까지 이어집니다. 건반의 Tab 순서는 화면 위쪽 줄의 7현에서 12현, 그다음 아래쪽 줄의 1현에서 6현입니다. 건반에 포커스가 있을 때 왼쪽·오른쪽 화살표 키는 번호 순서로 한 줄씩 옮기고 1현과 12현에서 멈춥니다.",
   caption: "Tab은 화면에 놓인 순서(위 → 아래), 건반 안에서는 ← →가 번호 순서(1 → 12)예요. 건반은 위줄이 7~12, 아랫줄이 1~6이에요.",
   draw: () => {
     const k = 0.92;
@@ -197,7 +198,8 @@ const tabOrder: FigureDef = {
     const dom = [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6] as const;
     const hy = 8;
     const my = hy + 52 * k + 8;
-    const iy = my + 30;
+    const cy5 = my + 30;
+    const iy = cy5 + 30;
     const qy = iy + 34;
     const ky = qy + 44 * k + 8;
     const badge = (x: number, y: number, n: number, dim = false) => (
@@ -226,6 +228,15 @@ const tabOrder: FigureDef = {
         </T>
         {badge(340, my + 12, 4)}
 
+        <rect x={10} y={cy5} width={340} height={24} rx={8} fill="#FBF3EE" stroke="#D9B3A8" />
+        <T x={24} y={cy5 + 16} size={9.6} tone="red" weight={850}>
+          근접 보기
+        </T>
+        <T x={76} y={cy5 + 16} size={9.2} tone="mute" weight={650}>
+          창이 열려 있으면 화면·닫기·왼손·오른손·방향을 지나요
+        </T>
+        {badge(340, cy5 + 12, 5)}
+
         <rect x={10} y={iy} width={340} height={26} rx={8} fill={C.cream} stroke={C.grid} strokeDasharray="3 2.4" />
         <circle cx={26} cy={iy + 13} r={5} fill={FINGER_COLOR["식지"]} />
         <T x={36} y={iy + 17} size={9.6} weight={800}>
@@ -234,14 +245,14 @@ const tabOrder: FigureDef = {
         <T x={116} y={iy + 17} size={9.2} tone="mute" weight={650}>
           ← 줄을 누른 뒤에만 나타나요(손가락 칩)
         </T>
-        {badge(340, iy + 13, 5)}
+        {badge(340, iy + 13, 6)}
 
         <g transform={`translate(0.6 ${qy}) scale(${k})`}>
           <MQuick y={0} />
         </g>
-        {badge(70 * k + 0.6, qy + 6 * k, 6)}
-        {badge(139 * k + 0.6, qy + 6 * k, 7)}
-        {badge(220 * k + 0.6, qy + 6 * k, 8)}
+        {badge(70 * k + 0.6, qy + 6 * k, 7)}
+        {badge(139 * k + 0.6, qy + 6 * k, 8)}
+        {badge(220 * k + 0.6, qy + 6 * k, 9)}
 
         <g transform={`translate(0.6 ${ky}) scale(${k})`}>
           <MKeypad y={0} />
@@ -251,7 +262,7 @@ const tabOrder: FigureDef = {
           const row = Math.floor(i / 6);
           const cx = (9 + col * (kw + 8) + kw - 6) * k + 0.6;
           const cy = ky + (8 + row * 72 + 7) * k;
-          return <g key={n}>{badge(cx, cy, 9 + i, true)}</g>;
+          return <g key={n}>{badge(cx, cy, 10 + i, true)}</g>;
         })}
         <T x={14} y={ky + 152 * k + 18} size={9.8} tone="mute" weight={650}>
           건반에서는 ← → 키가 번호 순서로 한 줄씩 움직여요(1·12에서 멈춤)
@@ -462,9 +473,9 @@ const practiceChecklist: FigureDef = {
 
 const quickCard: FigureDef = {
   id: "quick-card",
-  h: 412,
+  h: 450,
   title: "한 장 요약 카드",
-  alt: "앱 사용법을 한 장으로 요약한 카드입니다. 건반을 누르면 소리와 손의 움직임, 정보 패널에 줄 정보가 나옵니다. 건반을 0.6초 넘게 꾹 누르면 자세히 보기 시트가 열립니다. 요성 단추는 왼손으로 음을 흔들고, 음계 단추는 음계 시연을 합니다. 미니맵을 누르면 카메라가 그 줄 쪽으로 가고, 물음표 단추에서 설정을 바꿉니다. 아래에는 손가락 배정 1에서 4현 장지, 5에서 8현 식지, 9에서 12현 모지와 키보드 숫자 키 안내가 있습니다.",
+  alt: "앱 사용법을 한 장으로 요약한 카드입니다. 건반을 누르면 소리와 손의 움직임, 정보 패널에 줄 정보가 나옵니다. 건반을 0.6초 넘게 꾹 누르면 자세히 보기 시트가 열립니다. 요성 단추는 왼손으로 음을 흔들고, 음계 단추는 음계 시연을 합니다. 미니맵을 누르면 카메라가 그 줄 쪽으로 가고, 근접 보기는 손끝과 줄을 크게 보여 주며, 물음표 단추에서 설정을 바꿉니다. 아래에는 손가락 배정 1에서 4현 장지, 5에서 8현 식지, 9에서 12현 모지와 키보드 숫자 키 안내가 있습니다.",
   caption: "화면을 캡처해서 저장해 두면 수업 때 빠르게 꺼내 볼 수 있어요. 오른쪽 장 번호를 누르면 자세한 그림으로 가요.",
   draw: () => {
     const rows = [
@@ -473,6 +484,7 @@ const quickCard: FigureDef = {
       { a: "요성 단추", b: "왼손이 줄을 눌러 음을 흔들어요", ch: "6장" },
       { a: "♪ 음계 단추", b: "방향·범위·빠르기를 골라 시연", ch: "7장" },
       { a: "미니맵(위쪽 작은 막대)", b: "누르면 카메라가 그 줄 쪽으로", ch: "8장" },
+      { a: "근접 보기", b: "손끝과 줄을 크게, 세 방향에서 봐요", ch: "8장" },
       { a: "? 단추", b: "사용법·설정(계이름 표기·음량 등)", ch: "9장" },
     ] as const;
     const top = 14;
@@ -492,7 +504,7 @@ const quickCard: FigureDef = {
     }
     return (
       <g>
-        <rect x={6} y={6} width={348} height={398} rx={14} fill={C.cream} stroke={C.gridDk} strokeWidth={1.4} />
+        <rect x={6} y={6} width={348} height={436} rx={14} fill={C.cream} stroke={C.gridDk} strokeWidth={1.4} />
         <text x={18} y={26} fontSize={13.5} fontWeight={900} fill={C.ink} fontFamily="'Noto Serif KR','Noto Serif CJK KR',serif" letterSpacing={-0.4}>
           가야금 운지법 · 한 장 요약
         </text>
@@ -514,36 +526,36 @@ const quickCard: FigureDef = {
             </g>
           );
         })}
-        <T x={18} y={278} size={10.4} weight={900}>
+        <T x={18} y={316} size={10.4} weight={900}>
           손가락 색
         </T>
         {FINGERS.map((f, i) => {
           const x = 14 + i * 112;
           return (
             <g key={f}>
-              <rect x={x} y={286} width={106} height={30} rx={9} fill={fingerFill(f)} />
-              <circle cx={x + 14} cy={301} r={5.4} fill={FINGER_COLOR[f]} />
-              <T x={x + 26} y={305} size={10.2} tone={fingerTint(f)} weight={850}>
+              <rect x={x} y={324} width={106} height={30} rx={9} fill={fingerFill(f)} />
+              <circle cx={x + 14} cy={339} r={5.4} fill={FINGER_COLOR[f]} />
+              <T x={x + 26} y={343} size={10.2} tone={fingerTint(f)} weight={850}>
                 {`${["1–4현", "5–8현", "9–12현"][i]} ${f}`}
               </T>
             </g>
           );
         })}
-        <T x={18} y={338} size={10.4} weight={900}>
+        <T x={18} y={376} size={10.4} weight={900}>
           키보드
         </T>
         {kbd.map((k, i) => (
           <g key={k.cap}>
-            <rect x={kbdX[i]} y={346} width={k.cw} height={17} rx={5} fill={C.paper} stroke={C.gridDk} />
-            <T x={kbdX[i] + k.cw / 2} y={358} size={9.2} weight={850} anchor="middle">
+            <rect x={kbdX[i]} y={384} width={k.cw} height={17} rx={5} fill={C.paper} stroke={C.gridDk} />
+            <T x={kbdX[i] + k.cw / 2} y={396} size={9.2} weight={850} anchor="middle">
               {k.cap}
             </T>
-            <T x={kbdX[i] + k.cw + 5} y={358} size={9.2} tone="mute" weight={700}>
+            <T x={kbdX[i] + k.cw + 5} y={396} size={9.2} tone="mute" weight={700}>
               {k.label}
             </T>
           </g>
         ))}
-        <T x={18} y={384} size={9} tone="mute" weight={650}>
+        <T x={18} y={422} size={9} tone="mute" weight={650}>
           손가락 배정은 교육용 기본값이에요. 실제 연주는 선생님의 가르침이 먼저예요.
         </T>
       </g>

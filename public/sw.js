@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "gayageum-v";
-const CACHE = `${CACHE_PREFIX}20261216-1`;
+const CACHE = `${CACHE_PREFIX}20261222-1`;
 const PRECACHE = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png"];
 // 3D 손 모델(약 2.2 MB)은 셸 설치를 막지 않도록 실패해도 무시하는 선택 캐시로 둔다.
 // 3D 손용 three.js 청크는 서비스 워커가 페이지를 제어하는 방문부터 fetch 핸들러가 저장한다.
