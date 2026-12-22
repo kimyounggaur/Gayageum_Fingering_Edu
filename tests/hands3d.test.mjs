@@ -127,6 +127,9 @@ test("CSS: 3D 모드에서만 캔버스를 보이고 SVG 손을 숨기며, 캔�
     return found[2];
   };
 
+  // 행을 auto로 두면 넓고 낮은 화면(1366×768 등)에서 SVG가 칸보다 커져, 칸 크기로 그리는 3D 손이 줄과 어긋난다.
+  assert.match(rule(".stage-canvas"), /grid-template\s*:\s*minmax\(0,\s*1fr\)\s*\/\s*minmax\(0,\s*1fr\)/, ".stage-canvas의 행·열을 minmax(0, 1fr)로 못박아야 합니다");
+
   const base = rule(".hands3d");
   assert.match(base, /display\s*:\s*none/, "3D가 준비되기 전에는 캔버스가 보이면 안 됩니다");
   // 형제 SVG(.stage-canvas > svg)가 contain: paint로 쌓임 맥락을 만들기 때문에, 캔버스에도 같은 값이 없으면 SVG 아래로 가려진다.

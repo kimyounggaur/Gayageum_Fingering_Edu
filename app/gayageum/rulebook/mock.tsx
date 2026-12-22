@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { FINGER_COLOR, STRING_DATA, labelFor, type Finger, type LabelMode, type StringDatum } from "../../data";
+import { CloseupArt } from "./closeupArt";
 import { C, FONT, SERIF, Stage, LeftHand, RightHand, BookIcon } from "./kit";
 
 /**
@@ -62,6 +63,8 @@ export type ScreenOpts = {
   focusKeys?: readonly number[];
   /** 정보 패널에 보일 감쇠 단계(0~1) */
   level?: number;
+  /** 근접 보기: 닫힘(여는 단추만) 또는 악기 아래에 열림 */
+  closeup?: "closed" | "stack";
 };
 
 /* ───────── 헤더 ───────── */
@@ -137,7 +140,23 @@ export function MMinimap({ active = null, cam = null, y = ZONE.header }: { activ
 
 /* ───────── 무대 ───────── */
 
-export function MStage({ id, hands = true, active = null, cam = null }: { id: string; hands?: boolean; active?: number | null; cam?: number | null }) {
+/** 무대 아래 가운데의 [근접 보기] 단추 */
+export function CloseupPill({ cx, bottom }: { cx: number; bottom: number }) {
+  return (
+    <g>
+      <rect x={cx - 45} y={bottom - 37} width={90} height={30} rx={15} fill="#FBF3EE" stroke="#D9B3A8" />
+      <g transform={`translate(${cx - 36} ${bottom - 29.5}) scale(0.83)`} fill="none" stroke={C.red} strokeWidth={1.8} strokeLinecap="round">
+        <circle cx={7.8} cy={7.8} r={5.3} />
+        <path d="M11.7 11.7l3.8 3.8M7.8 5.6v4.4M5.6 7.8H10" />
+      </g>
+      <text x={cx - 17} y={bottom - 17.7} fontSize={12} fontWeight={800} fill={C.red} fontFamily={FONT} letterSpacing={-0.24}>
+        근접 보기
+      </text>
+    </g>
+  );
+}
+
+export function MStage({ id, hands = true, active = null, cam = null, closeup = "closed" }: { id: string; hands?: boolean; active?: number | null; cam?: number | null; closeup?: "closed" | "stack" }) {
   void cam;
   const top = ZONE.stageTop;
   const h = ZONE.stageBottom - top;
@@ -145,7 +164,8 @@ export function MStage({ id, hands = true, active = null, cam = null }: { id: st
   const w = 860 * s;
   const sx = (148 - 36) * s;
   const stageH = 260 * s;
-  const y0 = top + (h - stageH) / 2 - 8;
+  const open = closeup === "stack";
+  const y0 = open ? top + 23.5 : top + (h - stageH) / 2 - 8;
   const n = active ?? 6;
   return (
     <g>
@@ -158,12 +178,19 @@ export function MStage({ id, hands = true, active = null, cam = null }: { id: st
           </g>
         )}
       </Stage>
-      <text x={14} y={ZONE.stageBottom - 6} fontSize={9} fontWeight={750} fill={C.green} fontFamily={FONT}>
-        왼손 · 시김새
-      </text>
-      <text x={APP_W - 14} y={ZONE.stageBottom - 6} fontSize={9} fontWeight={750} fill={C.red} textAnchor="end" fontFamily={FONT}>
-        오른손 · 뜯기
-      </text>
+      {open ? (
+        <CloseupArt id={`${id}-cu`} view="front" x={12} y={269} w={366} />
+      ) : (
+        <g>
+          <text x={14} y={ZONE.stageBottom - 6} fontSize={9} fontWeight={750} fill={C.green} fontFamily={FONT}>
+            왼손 · 시김새
+          </text>
+          <text x={APP_W - 14} y={ZONE.stageBottom - 6} fontSize={9} fontWeight={750} fill={C.red} textAnchor="end" fontFamily={FONT}>
+            오른손 · 뜯기
+          </text>
+          <CloseupPill cx={APP_W / 2} bottom={ZONE.stageBottom} />
+        </g>
+      )}
     </g>
   );
 }
@@ -373,7 +400,7 @@ export function AppScreen(o: ScreenOpts) {
   return (
     <g>
       <rect x={0} y={0} width={APP_W} height={APP_H} fill={PAPER} />
-      <MStage id={`${o.id}-st`} hands={o.hands ?? true} active={o.active ?? null} cam={o.cam} />
+      <MStage id={`${o.id}-st`} hands={o.hands ?? true} active={o.active ?? null} cam={o.cam} closeup={o.closeup} />
       <MMinimap active={o.active ?? null} cam={o.cam ?? null} />
       <line x1={0} y1={ZONE.stageBottom - 0.5} x2={APP_W} y2={ZONE.stageBottom - 0.5} stroke={LINE} />
       <MInfo y={infoY} active={o.active ?? null} yoseong={o.yoseong} labelMode={o.labelMode} level={o.level} id={o.id} />
@@ -438,6 +465,7 @@ export function MLandscape({ id, active = null, pressed = [], trunc = true, labe
       <text x={left - 14} y={LAND_H - 8} fontSize={9} fontWeight={750} fill={C.red} textAnchor="end" fontFamily={FONT}>
         오른손 · 뜯기
       </text>
+      <CloseupPill cx={left / 2} bottom={LAND_H} />
       <rect x={left} y={0} width={236} height={LAND_H} fill={PAPER} />
       <line x1={left + 0.5} y1={0} x2={left + 0.5} y2={LAND_H} stroke={LINE} />
       <rect x={left} y={0} width={236} height={88} fill={PAPER} />

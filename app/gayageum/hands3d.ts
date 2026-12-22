@@ -14,6 +14,8 @@ import type {
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 import type { Finger } from "../data";
+import { createCloseup, type Closeup } from "./closeup3d";
+import type { CloseupState } from "./closeupView";
 import { RIGHT_FINGERS, LEFT_PRESS_FINGERS } from "./handGeometry";
 
 /**
@@ -26,17 +28,32 @@ import { RIGHT_FINGERS, LEFT_PRESS_FINGERS } from "./handGeometry";
  *   시간은 runtime.ts의 단일 rAF가 넘겨 주는 값(절대 시각)으로만 흐른다.
  *   AnimationMixer는 자세를 계산하는 용도로만 쓰며(update(0) + action.time 지정)
  *   자체 시계를 갖지 않는다.
+ * - 근접 보기(closeup3d.ts)를 열면 같은 캔버스의 다른 자리에 두 번째 시점을 이어서 그린다.
+ *   손 메시·뼈대·렌더러를 함께 쓰므로 모델을 다시 받거나 컨텍스트를 하나 더 만들지 않는다.
  */
 
 export type HandSide = "left" | "right";
 export type HandPoint = { x: number; y: number };
 export type LabelKey = "right-sikji" | "right-jangji" | "right-moji" | "left-press" | "left-moji";
+export type CloseupLabelKey = "right-sikji" | "right-jangji" | "right-moji" | "left-sikji" | "left-jangji" | "left-mumyeong" | "left-moji";
+/** 근접 창 왼쪽 위 기준 px. hit = 줄에 닿는 순간의 손끝, down = 손가락이 화면에서 뻗은 방향(+1 아래쪽, -1 위쪽). */
+export type CloseupLabelPoint = { key: CloseupLabelKey; x: number; y: number; hitX: number; hitY: number; down: 1 | -1 };
+export type CloseupStatus = "loading" | "ready" | "failed";
 
 export type Hands3DOptions = {
   canvas: HTMLCanvasElement;
   modelUrl?: string;
   handScale?: number;
+  /** 전체 보기를 그릴 자리(없으면 캔버스를 담은 칸 전체). 숨겨져 있으면 전체 보기는 그리지 않는다. */
+  stage?: Element | null;
+  /** 근접 창 자리. 열려 있을 때만 요소가 있다. */
+  closeupHost?: () => Element | null;
+  /** 근접 창용 마디 주름 맵. null이면 받지 않는다(데이터 절약 모드). */
+  detailUrl?: string | null;
+  /** 느린 기기에서 해상도를 스스로 낮춘다(기본 켬). */
+  adaptive?: boolean;
   onContextChange?: (available: boolean) => void;
+  onCloseupStatus?: (status: CloseupStatus) => void;
 };
 
 export type Hands3D = {
@@ -62,13 +79,23 @@ export type Hands3D = {
   setInvalidate(callback: () => void): void;
   /** 손 이름표 위치 갱신 콜백(SVG transform 속성으로 반영). */
   setLabelSink(sink: ((key: LabelKey, x: number, y: number) => void) | null): void;
+  /** 줄 하나의 진동 폭(무대 베지에 조절점과 같은 값)과 강조. 근접 창의 줄이 같은 순간에 같이 떨린다. */
+  setString(n: number, amplitude: number): void;
+  setStringOn(n: number, on: boolean): void;
+  /** 근접 창을 열고 닫거나, 볼 손·보는 방향을 바꾼다. 창의 요소가 화면에 놓인 뒤에 부른다. */
+  setCloseup(state: CloseupState): void;
+  /** 근접 창을 끌어 돌린다(도). resetCloseupTurn은 정해진 방향으로 되돌린다. */
+  turnCloseup(yaw: number, pitch: number): void;
+  resetCloseupTurn(): void;
+  setCloseupLabelSink(sink: ((points: CloseupLabelPoint[]) => void) | null): void;
   /** 검사용: 장면 객체에 직접 접근(?debug=hands에서만 window로 노출된다). */
-  readonly debug: { scene: Scene; camera: OrthographicCamera; renderer: WebGLRenderer; rig: Record<HandSide, Object3D> };
+  readonly debug: { scene: Scene; camera: OrthographicCamera; renderer: WebGLRenderer; rig: Record<HandSide, Object3D>; closeup: () => Closeup | null };
   dispose(): void;
 };
 
 const MM = 0.001;
 const DEFAULT_MODEL_URL = "/models/gayageum_hands_web.glb";
+const DEFAULT_DETAIL_URL = "/models/gayageum_hands_detail.webp";
 export const DEFAULT_HAND_SCALE = 0.75;
 const CROSSFADE_MS = 40;
 const YOSEONG_CYCLES = 3;
@@ -112,8 +139,37 @@ const LABEL_TIP_NODES: Record<LabelKey, string> = {
   "left-moji": "L_Thumb_Tip",
 };
 const LABEL_KEYS = Object.keys(LABEL_REFS) as LabelKey[];
+// 근접 창 이름표: [손끝 노드, 손가락이 뻗은 방향을 재는 마디 노드]
+const CLOSEUP_LABEL_NODES: Record<CloseupLabelKey, readonly [string, string]> = {
+  "right-sikji": ["R_Index_Tip", "R_Index_Mid"],
+  "right-jangji": ["R_Middle_Tip", "R_Middle_Mid"],
+  "right-moji": ["R_Thumb_Tip", "R_Thumb_Prox"],
+  "left-sikji": ["L_Index_Tip", "L_Index_Mid"],
+  "left-jangji": ["L_Middle_Tip", "L_Middle_Mid"],
+  "left-mumyeong": ["L_Ring_Tip", "L_Ring_Mid"],
+  "left-moji": ["L_Thumb_Tip", "L_Thumb_Prox"],
+};
+const CLOSEUP_LABEL_KEYS = Object.keys(CLOSEUP_LABEL_NODES) as CloseupLabelKey[];
+// 접촉 순간(클립 0.1초)의 손끝 끝점. 리그 루트 기준, mm, 손 배율 1.
+const CLOSEUP_HIT: Partial<Record<CloseupLabelKey, readonly [number, number, number]>> = {
+  "right-sikji": [-31.2, -3.5, -122.5],
+  "right-jangji": [-7.2, -2.9, -138.3],
+  "right-moji": [-72.5, 1.3, -69.1],
+};
+// 왼손 세 손가락은 줄 위에서 쉬다가 요성 때 이만큼까지 내려간다(mm, 손 배율 1).
+const CLOSEUP_LEFT_SINK = 11.3;
 // 손이 맨 위 줄로 올라가도 이름표가 부위 이름표(안족·현침, 글줄 y≈113)를 덮지 않게 하는 아래 한계(손끝 기준선, SVG y).
 const LABEL_MIN_Y = 131;
+
+type Rect = { x: number; y: number; w: number; h: number };
+
+// 화면 배율의 위 한계. 이어 그리는 프레임이 초당 30장에 못 미치면 한 단계씩 낮춘다.
+// 절전 모드가 30장으로 묶어 두는 기기(33 ms)까지 낮추지 않도록 40 ms를 기준으로 삼는다.
+const PIXEL_RATIOS = [2, 1.5, 1.1] as const;
+const SLOW_FRAME_MS = 40;
+// 0.9초어치를 모아 판단한다. 아주 느린 기기에서는 여섯 장만 모이면 바로 낮춘다.
+const PACE_WINDOW_MS = 900;
+const PACE_MIN_FRAMES = 6;
 
 type RightLayer = {
   action: AnimationAction;
@@ -161,6 +217,8 @@ export async function createHands3D(options: Hands3DOptions): Promise<Hands3D> {
   key.shadow.normalBias = 0.0015;
   key.shadow.camera.near = 0.1;
   key.shadow.camera.far = 3;
+  key.shadow.autoUpdate = false;
+  key.shadow.needsUpdate = true;
   scene.add(key, key.target);
   const fill = new THREE.DirectionalLight(0xdfe8ff, 0.5);
   fill.position.set(0.4, 0.6, -0.2);
@@ -197,6 +255,7 @@ export async function createHands3D(options: Hands3DOptions): Promise<Hands3D> {
   }
 
   const ownedMaterials: Material[] = [];
+  const skinned: { mesh: SkinnedMesh; side: HandSide }[] = [];
   gltf.scene.traverse((object) => {
     const mesh = object as SkinnedMesh;
     if (!mesh.isSkinnedMesh) return;
@@ -227,6 +286,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.88, 0.82), 0.6 * smoothstep
     material.customProgramCacheKey = () => "gayageum-arm-fade";
     mesh.material = material;
     ownedMaterials.push(material);
+    skinned.push({ mesh, side });
 
     // 그림자 패스: 투명해진 팔뚝이 바탕 위에 회색 막대 그림자를 남기지 않도록, 같은 지점에서 잘라낸다.
     const depthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
@@ -297,6 +357,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.88, 0.82), 0.6 * smoothstep
   let anchorTo: HandPoint = anchorFrom;
   let anchorStart = 0;
   let anchorMs = 1;
+  let aimFinger: Finger = "식지";
 
   function anchorAt(t: number): HandPoint {
     const progress = easeOutCubic(clamp((t - anchorStart) / anchorMs, 0, 1));
@@ -307,23 +368,43 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.88, 0.82), 0.6 * smoothstep
   let viewBox: [number, number, number, number] = [36, 96, 978, 349];
   let width = 1;
   let height = 1;
+  let stageRect: Rect | null = null;
+  let closeupRect: Rect | null = null;
+  let pixelStep = 0;
   let dirty = true;
   let disposed = false;
   let contextLost = false;
+  let stringsDirty = false;
   let lastT = 0;
   let invalidate: () => void = () => undefined;
   let labelSink: ((key: LabelKey, x: number, y: number) => void) | null = null;
   const labelOffset = {} as Record<LabelKey, HandPoint>;
   const labelLast = {} as Record<LabelKey, string>;
   let restRoot = { right: { x: 0, y: 0 }, left: { x: 0, y: 0 } };
+  let rigAt: Record<HandSide, HandPoint> = { right: { x: 0, y: 0 }, left: { x: 0, y: 0 } };
+
+  // ─── 근접 보기 상태 ─────────────────────────────────────────────────────────
+  let closeup: Closeup | null = null;
+  let closeupState: CloseupState = { open: false, side: "right", angle: "front" };
+  let closeupBuild: Promise<void> | null = null;
+  let closeupFailed = false;
+  let closeupLabelSink: ((points: CloseupLabelPoint[]) => void) | null = null;
+  let closeupLabelLast = "";
+  // 손끝·마디의 대기 자세 위치(리그 루트 기준 mm). 손가락이 움직여도 이름표는 떨리지 않게 여기에 붙인다.
+  const closeupRest = {} as Record<CloseupLabelKey, { tip: [number, number, number]; knuckle: [number, number, number] }>;
+  const stillQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
+  const amplitudes = new Float32Array(12);
+  const lit = new Uint8Array(12);
 
   const lightDirection = new THREE.Vector3(-0.28, 0.85, 0.2).normalize().multiplyScalar(1.4);
 
   function layout(): void {
     const [vx, vy, vw, vh] = viewBox;
-    const pixelsPerUnit = Math.min(width / vw, height / vh);
-    const halfW = (width / pixelsPerUnit / 2) * MM;
-    const halfH = (height / pixelsPerUnit / 2) * MM;
+    const wide = stageRect?.w ?? width;
+    const tall = stageRect?.h ?? height;
+    const pixelsPerUnit = Math.min(wide / vw, tall / vh);
+    const halfW = (wide / pixelsPerUnit / 2) * MM;
+    const halfH = (tall / pixelsPerUnit / 2) * MM;
     const cx = (vx + vw / 2) * MM;
     const cz = (vy + vh / 2) * MM;
     camera.left = -halfW;
@@ -353,9 +434,18 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.88, 0.82), 0.6 * smoothstep
     const rect = host.getBoundingClientRect();
     width = Math.max(1, Math.round(rect.width));
     height = Math.max(1, Math.round(rect.height));
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const place = (element: Element | null | undefined): Rect | null => {
+      if (!element) return null;
+      const box = element.getBoundingClientRect();
+      if (box.width < 2 || box.height < 2) return null;
+      return { x: box.left - rect.left, y: box.top - rect.top, w: box.width, h: box.height };
+    };
+    stageRect = options.stage ? place(options.stage) : { x: 0, y: 0, w: width, h: height };
+    closeupRect = closeupState.open ? place(options.closeupHost?.()) : null;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PIXEL_RATIOS[pixelStep]));
     renderer.setSize(width, height, false);
     layout();
+    closeupLabelLast = "";
     dirty = true;
   }
 
@@ -372,6 +462,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.88, 0.82), 0.6 * smoothstep
   }
   function onContextRestored(): void {
     contextLost = false;
+    closeup?.restore();
     dirty = true;
     options.onContextChange?.(true);
     invalidate();
@@ -463,6 +554,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.88, 0.82), 0.6 * smoothstep
     const anchor = anchorAt(t);
     const right = { x: anchor.x + rootRight.x, y: anchor.y + rootRight.y };
     const left = { x: leftAnchor.x + rootLeft.x, y: leftAnchor.y + rootLeft.y };
+    rigAt = { right, left };
     rig.right.position.set(right.x * MM, RIG_HEIGHT.right * handScale * MM, right.y * MM);
     rig.left.position.set(left.x * MM, RIG_HEIGHT.left * handScale * MM, left.y * MM);
     armUniforms.right.z.value = right.y * MM;
@@ -514,18 +606,169 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.88, 0.82), 0.6 * smoothstep
         y: world.z / MM - LABEL_REFS[label][1],
       };
     }
+    const offset = (name: string, root: HandPoint): [number, number, number] => {
+      const node = gltf.scene.getObjectByName(name);
+      if (!node) return [0, 0, 0];
+      node.getWorldPosition(world);
+      return [world.x / MM - root.x, world.y / MM, world.z / MM - root.y];
+    };
+    for (const label of CLOSEUP_LABEL_KEYS) {
+      const root = label.startsWith("left") ? restRoot.left : restRoot.right;
+      const [tip, knuckle] = CLOSEUP_LABEL_NODES[label];
+      closeupRest[label] = { tip: offset(tip, root), knuckle: offset(knuckle, root) };
+    }
   }
 
   resize();
 
-  function draw(): void {
+  const leftPads = ["L_Index_Pad", "L_Middle_Pad", "L_Ring_Pad"].map((name) => gltf.scene.getObjectByName(name) ?? null);
+  const padAt = leftPads.map(() => new THREE.Vector3());
+
+  /** 캔버스의 한 자리만 골라 그리게 한다(three의 뷰포트는 아래쪽이 0). */
+  function focus(rect: Rect): void {
+    const bottom = height - rect.y - rect.h;
+    renderer.setViewport(rect.x, bottom, rect.w, rect.h);
+    renderer.setScissor(rect.x, bottom, rect.w, rect.h);
+  }
+
+  function draw(moved: boolean): void {
     if (contextLost) return;
-    renderer.render(scene, camera);
+    const showCloseup = closeup !== null && closeupState.open && closeupRect !== null;
+    renderer.autoClear = false;
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, width, height);
+    // 근접 장면의 배경색이 지우기 색으로 남아 있으므로, 무대가 비치도록 매번 투명으로 되돌린다.
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    renderer.setScissorTest(true);
+    if (stageRect) {
+      focus(stageRect);
+      // 근접 창의 줄만 떨리는 동안에는 전체 보기의 그림자를 다시 만들지 않는다.
+      if (moved) key.shadow.needsUpdate = true;
+      renderer.render(scene, camera);
+    } else {
+      scene.updateMatrixWorld();
+    }
+    if (showCloseup) {
+      focus(closeupRect as Rect);
+      (closeup as Closeup).render();
+    }
+    renderer.setScissorTest(false);
+  }
+
+  function updateCloseup(dt: number): boolean {
+    if (!closeup || !closeupState.open || !closeupRect) return false;
+    const { side, angle } = closeupState;
+    const root = rigAt[side];
+    if (side === "left" || leftHold) {
+      // 지문면 높이는 이번 프레임의 자세에서 읽는다(줄이 손가락을 따라 휜다).
+      gltf.scene.updateMatrixWorld();
+      leftPads.forEach((node, i) => node?.getWorldPosition(padAt[i]));
+      closeup.setLeftPads(padAt);
+    } else {
+      closeup.setLeftPads([]);
+    }
+    const moving = closeup.update({
+      dt,
+      still: stillQuery?.matches ?? false,
+      side,
+      angle,
+      finger: aimFinger,
+      root,
+      width: closeupRect.w,
+      height: closeupRect.h,
+    });
+    if (closeupLabelSink) {
+      const points: CloseupLabelPoint[] = [];
+      for (const key of CLOSEUP_LABEL_KEYS) {
+        if (!key.startsWith(side)) continue;
+        const { tip, knuckle } = closeupRest[key];
+        const at = closeup.project((root.x + tip[0]) * MM, tip[1] * MM, (root.y + tip[2]) * MM);
+        const from = closeup.project((root.x + knuckle[0]) * MM, knuckle[1] * MM, (root.y + knuckle[2]) * MM);
+        const hit = CLOSEUP_HIT[key];
+        const sinks = side === "left" && key !== "left-moji";
+        const touch = hit
+          ? closeup.project((root.x + hit[0] * handScale) * MM, hit[1] * handScale * MM, (root.y + hit[2] * handScale) * MM)
+          : sinks
+            ? closeup.project((root.x + tip[0]) * MM, (tip[1] - CLOSEUP_LEFT_SINK * handScale) * MM, (root.y + tip[2]) * MM)
+            : at;
+        const half = (value: number) => Math.round(value * 2) / 2;
+        points.push({ key, x: half(at.x), y: half(at.y), hitX: half(touch.x), hitY: half(touch.y), down: at.y >= from.y ? 1 : -1 });
+      }
+      const signature = points.map((point) => `${point.x} ${point.y} ${point.hitX} ${point.hitY} ${point.down}`).join("|");
+      if (signature !== closeupLabelLast) {
+        closeupLabelLast = signature;
+        closeupLabelSink(points);
+      }
+    }
+    return moving;
+  }
+
+  function ensureCloseup(): void {
+    if (closeup || closeupBuild || closeupFailed || disposed) return;
+    options.onCloseupStatus?.("loading");
+    const aim = {
+      right: Object.fromEntries(
+        (Object.keys(RIGHT_PAD) as Finger[]).map((finger) => [finger, { x: RIGHT_PAD[finger].x * handScale, y: RIGHT_PAD[finger].z * handScale }]),
+      ) as Record<Finger, HandPoint>,
+      left: { x: LEFT_PAD.x * handScale, y: LEFT_PAD.z * handScale },
+    };
+    closeupBuild = createCloseup({
+      THREE,
+      renderer,
+      hands: gltf.scene,
+      meshes: skinned,
+      arm: { right: armUniforms.right, left: armUniforms.left },
+      handScale,
+      aim,
+      detailUrl: options.detailUrl === undefined ? DEFAULT_DETAIL_URL : options.detailUrl,
+      invalidate: () => {
+        dirty = true;
+        invalidate();
+      },
+    }).then(
+      (created) => {
+        if (disposed) {
+          created.dispose();
+          return;
+        }
+        closeup = created;
+        amplitudes.forEach((value, i) => created.setString(i + 1, value));
+        lit.forEach((value, i) => created.setStringOn(i + 1, value === 1));
+        dirty = true;
+        options.onCloseupStatus?.("ready");
+        invalidate();
+      },
+      () => {
+        closeupFailed = true;
+        options.onCloseupStatus?.("failed");
+      },
+    );
+  }
+
+  // ─── 느린 기기 ──────────────────────────────────────────────────────────────
+  let lastFrameAt = -1;
+  let drewLast = false;
+  let unsettled = false;
+  const frameGaps: number[] = [];
+  let paceSum = 0;
+  function watchPace(gap: number): void {
+    if (options.adaptive === false || pixelStep >= PIXEL_RATIOS.length - 1 || gap <= 0 || gap > 2000) return;
+    frameGaps.push(gap);
+    paceSum += gap;
+    if (paceSum < PACE_WINDOW_MS || frameGaps.length < PACE_MIN_FRAMES) return;
+    const middle = [...frameGaps].sort((a, b) => a - b)[frameGaps.length >> 1];
+    frameGaps.length = 0;
+    paceSum = 0;
+    if (middle <= SLOW_FRAME_MS) return;
+    // 크기를 바꾸고 같은 프레임 안에서 바로 다시 그리므로 깜빡이지 않는다.
+    pixelStep += 1;
+    resize();
   }
 
   // ─── 공개 API ──────────────────────────────────────────────────────────────
   const api: Hands3D = {
-    debug: { scene, camera, renderer, rig },
+    debug: { scene, camera, renderer, rig, closeup: () => closeup },
     setViewBox(box) {
       if (box.length !== 4) return;
       viewBox = [box[0], box[1], box[2], box[3]];
@@ -540,6 +783,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.88, 0.82), 0.6 * smoothstep
     anchorRight(finger, startAt, duration) {
       anchorFrom = anchorAt(Math.max(lastT, startAt));
       anchorTo = rightAnchor(finger);
+      aimFinger = finger;
       anchorStart = startAt;
       anchorMs = Math.max(1, duration);
       dirty = true;
@@ -629,16 +873,60 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.88, 0.82), 0.6 * smoothstep
     },
     render(frameAt) {
       if (disposed) return false;
+      const gap = lastFrameAt < 0 ? 0 : frameAt - lastFrameAt;
+      lastFrameAt = frameAt;
       lastT = frameAt;
-      const busy = updatePose(frameAt);
-      if (busy || dirty) {
-        draw();
-        dirty = false;
-      }
-      return busy;
+      if (drewLast) watchPace(gap);
+      const posing = updatePose(frameAt);
+      // 쉬다가 다시 움직이는 첫 장은 쉰 시간이 아니라 한 장만큼만 움직인다.
+      const panning = updateCloseup(unsettled ? clamp(gap, 0, 140) : 16);
+      // 움직임이 끝난 프레임도 한 번 더 그려 마지막 자세를 남긴다.
+      const moved = posing || dirty || unsettled;
+      drewLast = moved || panning || stringsDirty;
+      if (drewLast) draw(moved);
+      unsettled = posing || panning;
+      dirty = false;
+      stringsDirty = false;
+      return unsettled;
     },
     setInvalidate(callback) {
       invalidate = callback;
+    },
+    setString(n, amplitude) {
+      amplitudes[n - 1] = amplitude;
+      if (!closeup) return;
+      closeup.setString(n, amplitude);
+      if (closeupState.open) stringsDirty = true;
+    },
+    setStringOn(n, on) {
+      lit[n - 1] = on ? 1 : 0;
+      if (!closeup) return;
+      closeup.setStringOn(n, on);
+      if (closeupState.open) stringsDirty = true;
+    },
+    setCloseup(state) {
+      const turnedAway = state.side !== closeupState.side || state.angle !== closeupState.angle || !state.open;
+      closeupState = { ...state };
+      if (turnedAway) closeup?.resetTurn();
+      if (state.open) ensureCloseup();
+      resize();
+      invalidate();
+    },
+    turnCloseup(yaw, pitch) {
+      if (!closeup || !closeupState.open) return;
+      closeup.turn(yaw, pitch);
+      dirty = true;
+      invalidate();
+    },
+    resetCloseupTurn() {
+      closeup?.resetTurn();
+      dirty = true;
+      invalidate();
+    },
+    setCloseupLabelSink(sink) {
+      closeupLabelSink = sink;
+      closeupLabelLast = "";
+      dirty = true;
     },
     setLabelSink(sink) {
       labelSink = sink;
@@ -651,6 +939,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.88, 0.82), 0.6 * smoothstep
       observer?.disconnect();
       canvas.removeEventListener("webglcontextlost", onContextLost);
       canvas.removeEventListener("webglcontextrestored", onContextRestored);
+      closeup?.dispose();
+      closeup = null;
       mixer.stopAllAction();
       mixer.uncacheRoot(gltf.scene);
       const textures = new Set<Texture>();
